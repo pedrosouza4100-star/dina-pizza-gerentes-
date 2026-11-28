@@ -100,6 +100,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 30px}
 .fid .falta b{color:var(--yellow)}
 .fid .presente{background:var(--blue);color:#fff;border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:700}
 @keyframes pulsa{50%{transform:scale(1.06)}}
+/* Data fechada: trava o resto do formulário */
+.fechadoBox{background:#3b1414;border:2px solid #e53935;border-radius:12px;padding:14px;color:#ffd6d6;font-size:15px;margin-top:10px;text-align:left}
+.fechadoBox b{color:#fff}
+.fechadoBox.pisca{animation:piscaF .45s 3}
+@keyframes piscaF{50%{background:#7a1c1c}}
+input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,57,53,.35)}
+.travavel{position:relative}
+.travavel .capa{display:none}
+.travavel.travado .capa{display:block;position:absolute;inset:0;z-index:5;cursor:not-allowed}
+.travavel.travado .travaDentro{opacity:.28;filter:grayscale(1)}
 .exclusivo{margin-top:10px;background:#2e2a12;border:1px solid #6b5f17;color:#f6eaa8;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;text-align:left}
 .confirmar{background:var(--panel2);border:1px solid #2f6b46;border-radius:14px;padding:14px;margin-top:16px;text-align:center}
 .confirmar h3{margin:0;font:800 20px 'Baloo 2',sans-serif;color:#fff}
@@ -131,6 +141,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 30px}
 
     <label for="data">Data</label><input type="date" id="data">
     <div class="aviso" id="fechadasAviso" hidden style="text-align:left"></div>
+    <div class="fechadoBox" id="dataFechada" hidden></div>
+    <div class="travavel" id="travaForm"><div class="capa" id="travaCapa" title="Fechado para reservas nesse dia"></div><div class="travaDentro">
     <span class="rotulo">Quantas pessoas?</span>
     <div id="qPessoas"></div>
     <input type="hidden" id="pessoas" value="2">
@@ -175,6 +187,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 30px}
 
     <div class="erro" id="erro"></div>
     <button class="btn" id="enviar">Solicitar reserva</button>
+    </div></div>
   </section>
 
   <section class="card ok" id="okCard" hidden></section>
@@ -183,6 +196,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 30px}
 
 <script>
 /* ======== CONFIGURAÇÃO ======== */
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='travaCapa')avisarTravado('dataFechada','data')});
 const API_URL = 'https://script.google.com/macros/s/AKfycbyoDkB5Iew8XfaNvsh-Tpk81vzKJ5tNXmNJlxGNMJEnvybu-O7tC1K0HPfEUxcsGhrXFw/exec'; // URL /exec do Apps Script. Vazio = modo demonstração.
 /* ======== DE ONDE VEIO A RESERVA + PIXEL ========
    Preencha os IDs para ligar: Pixel do Meta (Gerenciador de Eventos) e, se usar, Google Analytics 4 (G-XXXX) / Google Ads (AW-XXXX). */
@@ -264,6 +278,26 @@ const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 const brData=iso=>iso.split('-').reverse().join('/');
 /* Datas em que a loja vai estar fechada (24/12, 31/12, 01/01…) */
 function msgFechado(d,data){return d&&d.motivo&&data?`🔒 A unidade estará fechada em <b>${brData(data).slice(0,5)}</b> (${esc(d.motivo)}). Escolha outra data.`:'A unidade não recebe reservas nesse dia. Escolha outra data.'}
+/* Fechado nesse dia? Pela lista da loja (na hora) ou pela resposta do servidor. Devolve o texto ou ''. */
+function fechadaLocal(l,data){
+  if(!l||!data)return '';
+  const f=(l.datas_fechadas||[]).find(x=>x.data===data);if(f)return msgFechado(f,data);
+  if((l.dias_fechados||[]).map(Number).includes(new Date(data+'T12:00').getDay()))return msgFechado(null,data);
+  return '';
+}
+/* Trava (txt) ou destrava ('') tudo o que vem depois da data. */
+function travarForm(wrap,box,inp,txt){
+  const w=$(wrap),b=$(box),i=$(inp);if(!w)return;
+  w.classList.toggle('travado',!!txt);
+  const dentro=w.querySelector('.travaDentro');if(dentro){if(txt)dentro.setAttribute('inert','');else dentro.removeAttribute('inert')}
+  if(b){b.hidden=!txt;b.innerHTML=txt?txt+'<br><span style="font-weight:400;font-size:13px">Toque em <b>Data</b> e escolha outro dia.</span>':''}
+  if(i)i.classList.toggle('dataFechada',!!txt);
+}
+function avisarTravado(box,inp){
+  const b=$(box);if(!b||b.hidden)return;
+  b.classList.remove('pisca');void b.offsetWidth;b.classList.add('pisca');
+  $(inp).scrollIntoView({behavior:'smooth',block:'center'});
+}
 function avisoFechadas(){
   const box=$('fechadasAviso'),l=estado.loja;if(!box)return;
   const lim=l?somaDias(hojeISO(),l.dias_maximo):'',lista=l?(l.datas_fechadas||[]).filter(f=>f.data>=hojeISO()&&f.data<=lim):[];
@@ -305,7 +339,10 @@ function trocarLoja(){
 let pedido=0;
 async function carregarHorarios(){
   const box=$('horarios');
-  if(!estado.loja||!$('data').value){estado.disp=null;estado.hora='';box.innerHTML='<span class="vazio">Escolha a unidade e a data.</span>';desenharSaloes();return}
+  if(!estado.loja||!$('data').value){travarForm('travaForm','dataFechada','data','');estado.disp=null;estado.hora='';box.innerHTML='<span class="vazio">Escolha a unidade e a data.</span>';desenharSaloes();return}
+  const fx=fechadaLocal(estado.loja,$('data').value);
+  travarForm('travaForm','dataFechada','data',fx);
+  if(fx){++pedido;estado.disp={fechado:true,horarios:[]};estado.hora='';box.style.opacity='';box.innerHTML='<span class="vazio">'+fx+'</span>';desenharSaloes();return}
   if(box.querySelector('.chip'))box.style.opacity=.5;else box.innerHTML='<span class="vazio">Buscando horários…</span>';
   const meu=++pedido;
   try{
@@ -325,6 +362,7 @@ function nivel(vagas,lugares,p){
 
 function desenharHorarios(){
   const box=$('horarios'),d=estado.disp,p=pessoas();
+  if(d&&d.fechado)travarForm('travaForm','dataFechada','data',msgFechado(d,$('data').value));
   if(!d||d.fechado){estado.hora='';$('prova').style.display='none';box.innerHTML='<span class="vazio">'+msgFechado(d,$('data').value)+'</span>';desenharSaloes();return}
   const anterior=estado.hora;estado.hora='';
   const lug=Object.fromEntries(estado.loja.saloes.map(s=>[s.nome,s.lugares]));
@@ -616,15 +654,20 @@ function abrirAlterar(v){
   const ad=v.adultos==null?v.pessoas:v.adultos;
   $('okCard').innerHTML=`<h2>✏️ Alterar reserva</h2><p style="color:var(--muted);margin:4px 0 0">Código <b style="color:var(--yellow)">${esc(v.id)}</b> · ${esc(L.nome)}</p>
     <label for="altData">Data</label><input type="date" id="altData" value="${esc(v.data)}" min="${hojeISO()}">
+    <div class="fechadoBox" id="altFechada" hidden></div>
+    <div class="travavel" id="altTrava"><div class="capa" id="altCapa" title="Fechado para reservas nesse dia"></div><div class="travaDentro">
     <span class="rotulo">Quantas pessoas?</span>${blocoPessoas('alt',ad,v.criancas_6_10,v.criancas_0_5)}
     <span class="rotulo">Horário</span><div class="chips" id="altHoras"><span class="vazio">Carregando…</span></div>
     <span class="rotulo">Salão</span><div class="chips" id="altSaloes"></div>
     <div class="erro erroV" id="altErro"></div>
     <button class="btn verde" type="button" id="altSalvar">Salvar alterações</button>
+    </div></div>
     <button class="btn claro" type="button" id="altVoltar">Voltar sem alterar</button>`;
+  $('altCapa').onclick=()=>avisarTravado('altFechada','altData');
   const total=()=>lerPessoas('alt').total;
   function horas(){
     const d=alt.disp,box=$('altHoras');
+    travarForm('altTrava','altFechada','altData',d&&d.fechado?msgFechado(d,$('altData').value):'');
     if(!d||d.fechado){alt.hora='';box.innerHTML='<span class="vazio">'+msgFechado(d,$('altData').value)+'</span>';saloes();return}
     const p=total(),ant=alt.hora;alt.hora='';
     box.innerHTML=d.horarios.map(h=>{const cabe=!h.encerrado&&Math.max(0,...Object.values(h.vagas))>=p;const on=cabe&&h.hora===ant;if(on)alt.hora=h.hora;
