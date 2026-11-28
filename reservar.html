@@ -130,6 +130,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 30px}
     <div class="exclusivo" id="exclusivo" hidden></div>
 
     <label for="data">Data</label><input type="date" id="data">
+    <div class="aviso" id="fechadasAviso" hidden style="text-align:left"></div>
     <span class="rotulo">Quantas pessoas?</span>
     <div id="qPessoas"></div>
     <input type="hidden" id="pessoas" value="2">
@@ -229,7 +230,7 @@ async function apiPost(body){
 const Demo=(()=>{
   const H=['18:30','19:00','19:30','20:00','20:30','21:00'];
   const lojas=[
-    {id:'sitio',nome:'Sítio Cercado',whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
+    {id:'sitio',nome:'Sítio Cercado',datas_fechadas:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}],whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
     {id:'colombo',nome:'Colombo',whatsapp:'5541988888888',saloes:[{nome:'Salão Principal',lugares:40},{nome:'Salão Superior',lugares:110}],horarios:H,dias_fechados:[1],min_pessoas:4,max_pessoas:40,dias_maximo:60,sinal_a_partir_de:15,sinal_valor:10},
     {id:'agua-verde',nome:'Água Verde',whatsapp:'5541977777777',saloes:[{nome:'Salão Principal',lugares:50}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:30,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:0}];
   const w=v=>new Promise(r=>setTimeout(()=>r(v),300));
@@ -241,6 +242,7 @@ const Demo=(()=>{
       if(p.action==='minhaReserva')return String(p.codigo).toUpperCase()==='DEMO42'?w({id:'DEMO42',t:'DEMO'}):Promise.reject(new Error('Não encontramos uma reserva com esse código e esse WhatsApp.'));
       if(p.action==='cliente')return w(String(p.tel).replace(/\D/g,'').endsWith('99998888')?{encontrado:true,primeiro_nome:'Maria',tem_aniversario:true,fidelidade:{meta:5,pontos:3,faltam:2,cortesias:0,visitas:3}}:{encontrado:false});
       const l=lojas.find(x=>x.id===p.loja);
+      const fx=(l.datas_fechadas||[]).find(f=>f.data===p.data);if(fx)return w({fechado:true,motivo:fx.motivo,horarios:[]});
       if(l.dias_fechados.includes(new Date(p.data+'T12:00').getDay()))return w({fechado:true,horarios:[]});
       return w({fechado:false,reservas_dia:7,horarios:l.horarios.map((h,k)=>({hora:h,encerrado:false,vagas:Object.fromEntries(l.saloes.map((s,i)=>[s.nome,i===1?Math.max(0,s.lugares-38):k>=3?Math.round(s.lugares*0.15):s.lugares-20]))}))});
     },
@@ -260,6 +262,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const estado={lojas:[],loja:null,disp:null,hora:'',salao:''};
 const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const brData=iso=>iso.split('-').reverse().join('/');
+/* Datas em que a loja vai estar fechada (24/12, 31/12, 01/01…) */
+function msgFechado(d,data){return d&&d.motivo&&data?`🔒 A unidade estará fechada em <b>${brData(data).slice(0,5)}</b> (${esc(d.motivo)}). Escolha outra data.`:'A unidade não recebe reservas nesse dia. Escolha outra data.'}
+function avisoFechadas(){
+  const box=$('fechadasAviso'),l=estado.loja;if(!box)return;
+  const lim=l?somaDias(hojeISO(),l.dias_maximo):'',lista=l?(l.datas_fechadas||[]).filter(f=>f.data>=hojeISO()&&f.data<=lim):[];
+  box.hidden=!lista.length;
+  box.innerHTML=lista.length?'🔒 <b>Fechado para reservas:</b> '+lista.map(f=>`${brData(f.data).slice(0,5)} (${esc(f.motivo)})`).join(', '):'';
+}
 const hojeISO=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const somaDias=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const pessoas=()=>Math.max(1,+$('pessoas').value||1);
@@ -289,7 +299,7 @@ function trocarLoja(){
     $('exclusivo').hidden=!estado.loja.texto_reserva;$('exclusivo').textContent='🍕 '+(estado.loja.texto_reserva||'');
     if(pessoas()<estado.loja.min_pessoas){const q=lerPessoas('q');$('qAdu').value=Math.max(1,estado.loja.min_pessoas-q.criancas_6_10-q.criancas_0_5);somarPessoas('q')}
   }
-  atualizarSinal();avisoGrupo();carregarHorarios();
+  atualizarSinal();avisoGrupo();avisoFechadas();carregarHorarios();
 }
 
 let pedido=0;
@@ -315,7 +325,7 @@ function nivel(vagas,lugares,p){
 
 function desenharHorarios(){
   const box=$('horarios'),d=estado.disp,p=pessoas();
-  if(!d||d.fechado){estado.hora='';$('prova').style.display='none';box.innerHTML='<span class="vazio">A unidade não recebe reservas nesse dia. Escolha outra data.</span>';desenharSaloes();return}
+  if(!d||d.fechado){estado.hora='';$('prova').style.display='none';box.innerHTML='<span class="vazio">'+msgFechado(d,$('data').value)+'</span>';desenharSaloes();return}
   const anterior=estado.hora;estado.hora='';
   const lug=Object.fromEntries(estado.loja.saloes.map(s=>[s.nome,s.lugares]));
   box.innerHTML=d.horarios.map(h=>{
@@ -615,7 +625,7 @@ function abrirAlterar(v){
   const total=()=>lerPessoas('alt').total;
   function horas(){
     const d=alt.disp,box=$('altHoras');
-    if(!d||d.fechado){alt.hora='';box.innerHTML='<span class="vazio">A unidade não recebe reservas nesse dia.</span>';saloes();return}
+    if(!d||d.fechado){alt.hora='';box.innerHTML='<span class="vazio">'+msgFechado(d,$('altData').value)+'</span>';saloes();return}
     const p=total(),ant=alt.hora;alt.hora='';
     box.innerHTML=d.horarios.map(h=>{const cabe=!h.encerrado&&Math.max(0,...Object.values(h.vagas))>=p;const on=cabe&&h.hora===ant;if(on)alt.hora=h.hora;
       return `<button type="button" class="chip${on?' on':''}" data-h="${esc(h.hora)}" ${cabe?'':'disabled'}>${esc(h.hora)}<small>${h.encerrado?'encerrado':cabe?'disponível':'esgotado p/ '+p}</small></button>`}).join('');

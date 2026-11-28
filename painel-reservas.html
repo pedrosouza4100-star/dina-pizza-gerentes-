@@ -494,6 +494,10 @@ header .esp{flex:1}
         <div><label>Dias depois</label><input class="campo" type="number" min="0" max="15" id="rgAnivDepois"></div>
         <button class="btn prim" id="rgSalvar">Salvar regras</button>
       </div>
+      <label style="margin-top:10px">🔒 Datas fechadas da rede (nenhuma loja aceita reserva) — uma por linha: data e motivo</label>
+      <textarea class="campo" id="rgFechadas" rows="4" placeholder="24/12/2026 Véspera de Natal&#10;31/12/2026 Véspera de Ano Novo&#10;01/01/2027 Ano Novo"></textarea>
+      <div class="dica">Vale para as 8 lojas. Para fechar só uma loja numa data, use Editar na loja. Depois de mudar, clique em Salvar regras.</div>
+      <div id="rgConflitos"></div>
       <div class="dica" id="rgDica"></div>
     </div>
     <div class="gradeLojas" id="gradeLojas"><div class="vazio">Carregando…</div></div>
@@ -589,6 +593,8 @@ header .esp{flex:1}
     <label>Aviso da reserva (aparece na página, na confirmação e na mensagem)</label><textarea class="campo" id="ljTexto" rows="2" placeholder="As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza."></textarea>
     <div class="dica">Em branco = texto padrão da rede (buffet de pizzas e acompanhamentos).</div>
     <label>Tolerância de atraso (minutos)</label><input class="campo" type="number" min="0" id="ljTol" placeholder="15">
+    <label>🔒 Datas fechadas só desta loja — uma por linha: data e motivo</label><textarea class="campo" id="ljFechadas" rows="2" placeholder="15/03/2027 Reforma"></textarea>
+    <div class="dica">Natal e Ano Novo da rede ficam em Regras da rede (valem para todas).</div>
     <span class="rotulo">Dias da semana com pré-reserva (ex.: sábado no Sítio)</span>
     <div class="dias" id="ljDiasTaxa"></div>
     <label>Datas especiais com pré-reserva só nesta loja</label><input class="campo" id="ljDatasTaxa" placeholder="ex.: 12/06, 24/12">
@@ -665,7 +671,7 @@ const Demo=(()=>{
   const fid={};res.forEach((r,i)=>{fid[r.telefone]={pontos:[2,4,0,1,3,0,4,1,0,2][i],cortesias:i===3?1:0,visitas:[2,9,0,6,3,0,4,1,5,2][i],usadas:i===1?1:0}});
   const fidDe=t=>{const f=fid[t]||{pontos:0,cortesias:0,visitas:0};return{meta:5,pontos:f.pontos,faltam:5-f.pontos,cortesias:f.cortesias,visitas:f.visitas}};
   const w=v=>new Promise(r=>setTimeout(()=>r(JSON.parse(JSON.stringify(v))),220));
-  const rede={taxa_datas_rede:['12/06'],faltas_para_taxa:2,aniversario_valido_antes:0,aniversario_valido_depois:0};
+  const rede={taxa_datas_rede:['12/06'],faltas_para_taxa:2,aniversario_valido_antes:0,aniversario_valido_depois:0,datas_fechadas_rede:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}]};
   const avDemo=[{id:'AV1',nome:'Carlos Pereira',telefone:'5541991292508',loja_nome:'Colombo',data_hora:'2026-10-31 22:15',nps:3,atendimento:2,comida:3,sabor:4,ambiente:3,comentario:'Esperamos muito pela reposição e a mesa estava suja.',tratado:'NAO'},
     {id:'AV2',nome:'Luciana Melo',telefone:'5541991658143',loja_nome:'Uberaba',data_hora:'2026-10-30 21:40',nps:5,atendimento:3,comida:3,sabor:3,ambiente:4,comentario:'',tratado:'NAO'}];
   const haMin=m=>new Date(Date.now()-3*3600e3-m*60000).toISOString().slice(0,16).replace('T',' ');
@@ -723,7 +729,7 @@ if(b.action==='fidelidadePainel'){const nomes=['Ana Souza','Bruno Lima','Carla M
         return w({loja_id:lid,fila:f,resumo:{aguardando:f.filter(x=>x.status==='aguardando').length,chamados:f.filter(x=>x.status==='chamado').length,pessoas:at.reduce((a,x)=>a+x.pessoas,0),atendidos:f.filter(x=>x.status==='sentou').length,espera_media:f.some(x=>x.status==='sentou')?22:null}})}
       if(b.action==='filaAtualizar'){const f=filaDemo.find(x=>x.id===b.id);f.status=b.status;const ag=new Date(Date.now()-3*3600e3).toISOString().slice(0,16).replace('T',' ');if(b.status==='chamado')f.chamado_em=ag;if(b.status==='aguardando'){f.chamado_em='';f.finalizado_em=''}if(b.status==='sentou'||b.status==='saiu')f.finalizado_em=ag;return w(f)}
       if(b.action==='filaNovaInterna'){const lid=s.loja_id==='*'?b.cliente.loja_id:s.loja_id;const f={id:Math.random().toString(36).slice(2,10).toUpperCase(),loja_id:lid,loja_nome:'',senha:Math.max(0,...filaDemo.map(x=>x.senha))+1,nome:b.cliente.nome,telefone:b.cliente.telefone?'55'+b.cliente.telefone.replace(/\D/g,''):'',pessoas:b.cliente.pessoas,status:'aguardando',entrou_em:new Date(Date.now()-3*3600e3).toISOString().slice(0,16).replace('T',' '),chamado_em:'',finalizado_em:'',origem:'loja'};filaDemo.push(f);return w({ja_estava:false,ticket:f})}
-      if(b.action==='regrasRede'){if(s.papel!=='admin')throw new Error('Somente o administrador pode alterar as lojas.');if(b.salvar)Object.assign(rede,b.salvar,{taxa_datas_rede:String(b.salvar.taxa_datas_rede||'').split(/[,;\s]+/).filter(Boolean)});return w(Object.assign({aniversario_dias_antes:7},rede))}
+      if(b.action==='regrasRede'){if(s.papel!=='admin')throw new Error('Somente o administrador pode alterar as lojas.');if(b.salvar)Object.assign(rede,b.salvar,{taxa_datas_rede:String(b.salvar.taxa_datas_rede||'').split(/[,;\s]+/).filter(Boolean),datas_fechadas_rede:String(b.salvar.datas_fechadas_rede||'').split('\n').map(x=>x.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})\s*(.*)$/)).filter(Boolean).map(m=>({data:m[3]+'-'+m[2]+'-'+m[1],motivo:m[4]||'Loja fechada'}))});return w(Object.assign({aniversario_dias_antes:7,conflitos_fechadas:[]},rede))}
       if(b.action==='listarLojasAdmin'){if(s.papel!=='admin')throw new Error('Somente o administrador pode alterar as lojas.');return w(lojas)}
       if(b.action==='salvarLoja'){if(s.papel!=='admin')throw new Error('Somente o administrador pode alterar as lojas.');const l=b.loja;
         if(!l.nome||l.nome.length<2)throw new Error('Informe o nome da loja.');if(!l.saloes.length)throw new Error('Cadastre pelo menos um salão.');if(l.saloes.some(x=>!(x.lugares>0)))throw new Error('Informe os lugares de cada salão.');if(!l.horarios.length)throw new Error('Cadastre pelo menos um horário.');
@@ -889,6 +895,7 @@ function seloExtra(r){
   const t=[];
   if(r.atualizado_por==='cliente'&&r.status==='confirmado')t.push('<span class="sx conf">✔ confirmou pelo link</span>');
   if(r.atualizado_por==='cliente'&&r.status==='cancelado')t.push('<span class="sx falta">✕ cancelou pelo link</span>');
+  if(r.dia_fechado)t.push(`<span class="sx" style="background:#3b1414;color:#ffb4b4">🔒 Loja fechada neste dia (${esc(r.dia_fechado)}): ligue para o cliente</span>`);
   if(r.presente_aniversario)t.push('<span class="sx gift2">🎁 presente de aniversário válido</span>');
   if(r.taxa_motivo&&!(Number(r.valor_pago||0)>0)&&['pendente','notificado'].includes(r.status))t.push(`<span class="sx" style="background:#3b2a0c;color:#ffd166">⏳ aguardando comprovante do PIX: ao receber, lance o valor pago (confirma sozinha)</span>`);
   if(r.taxa_motivo)t.push(`<span class="sx taxa">💛 pré-reserva ${r.taxa_motivo==='dia'?'(dia disputado)':r.taxa_motivo==='data'?'(data especial)':r.taxa_motivo==='grupo'?'(grupo)':'(faltas)'}${Number(r.valor_pago||0)>0?' ✓ paga':''}</span>`);
@@ -1043,7 +1050,7 @@ async function vagasNova(){
     if(meu!==pedVagas)return;
     const h=d.horarios.find(x=>x.hora===$('nvHora').value);if(!h)return;
     const v=h.vagas[$('nvSalao').value],p=+$('nvPes').value||0;
-    box.innerHTML=(d.fechado?'⚠ Dia marcado como sem reserva pelo site. ':'')+`Lugares livres neste salão no turno: <b>${v}</b>`+(p>v?` · <span style="color:#ff8a80">passa da capacidade em ${p-v}</span>`:'');
+    box.innerHTML=(d.fechado?(d.motivo?'🔒 Loja fechada nesse dia ('+esc(d.motivo)+'). ':'⚠ Dia marcado como sem reserva pelo site. '):'')+`Lugares livres neste salão no turno: <b>${v}</b>`+(p>v?` · <span style="color:#ff8a80">passa da capacidade em ${p-v}</span>`:'');
   }catch(e){}
 }
 async function salvarNova(){
@@ -1304,6 +1311,9 @@ async function carregarRegras(salvar){
     const r=await api('regrasRede',salvar?{salvar}:{});
     $('rgDatas').value=r.taxa_datas_rede.join(', ');$('rgFaltas').value=String(Math.min(3,r.faltas_para_taxa));
     $('rgAnivAntes').value=r.aniversario_valido_antes;$('rgAnivDepois').value=r.aniversario_valido_depois;
+    if(r.datas_fechadas_rede)$('rgFechadas').value=r.datas_fechadas_rede.map(f=>brData(f.data)+' '+f.motivo).join('\n');
+    const cf=r.conflitos_fechadas||[];
+    $('rgConflitos').innerHTML=cf.length?`<div class="dica" style="background:#3b1414;border:1px solid #6b2424;border-radius:10px;padding:10px 12px;color:#ffb4b4;margin-top:8px">⚠️ <b>${cf.length} reserva(s) marcadas para dia em que a loja vai estar fechada.</b> A loja precisa ligar para o cliente e mudar a data ou cancelar:<br>`+cf.map(c=>`• ${esc(c.loja_nome)} · ${brData(c.data)} ${esc(c.hora)} · ${esc(c.nome)} (${esc(String(c.pessoas))} pessoas) · ${esc(c.telefone)} · ${esc(c.motivo)}`).join('<br>')+'</div>':'';
     const a=r.aniversario_valido_antes,d=r.aniversario_valido_depois;
     $('rgDica').innerHTML=`🎂 A mensagem de aniversário sai <b>${r.aniversario_dias_antes} dias antes</b>. O presente vale <b>${!a&&!d?'só no dia do aniversário':(a?a+' dia(s) antes':'')+(a&&d?' até ':'')+(d?d+' dia(s) depois':'')+' do aniversário'}</b>.`+
       ` · ⚠ ${r.faltas_para_taxa?'Quem faltou '+r.faltas_para_taxa+'x nos últimos 12 meses paga pré-reserva em qualquer loja com valor cadastrado.':'Regra de faltas desligada.'}`;
@@ -1338,7 +1348,7 @@ function abrirLoja(id){
   $('ljNome').value=l.nome;$('ljId').value=l.id;$('ljId').readOnly=!!id;delete $('ljId').dataset.mexeu;$('ljAtivo').checked=l.ativo!==false;$('ljFila').checked=l.fila_ativa!==false;
   $('ljZap').value=mascaraTel(l.whatsapp||'');$('ljMin').value=l.min_pessoas;$('ljMax').value=l.max_pessoas;
   $('ljAnt').value=l.antecedencia_horas;$('ljDiasMax').value=l.dias_maximo;$('ljSinalPes').value=l.sinal_a_partir_de;
-  $('ljSinalVal').value=String(l.sinal_valor||'').replace('.',',');$('ljPix').value=l.pix_chave;$('ljPixNome').value=l.pix_nome;$('ljEnd').value=l.endereco||'';$('ljTexto').value=l.texto_reserva&&l.texto_reserva!==TEXTO_PADRAO?l.texto_reserva:'';$('ljDatasTaxa').value=(l.sinal_datas||[]).join(', ');$('ljTol').value=l.tolerancia_min==null?15:l.tolerancia_min;
+  $('ljSinalVal').value=String(l.sinal_valor||'').replace('.',',');$('ljPix').value=l.pix_chave;$('ljPixNome').value=l.pix_nome;$('ljEnd').value=l.endereco||'';$('ljTexto').value=l.texto_reserva&&l.texto_reserva!==TEXTO_PADRAO?l.texto_reserva:'';$('ljDatasTaxa').value=(l.sinal_datas||[]).join(', ');$('ljTol').value=l.tolerancia_min==null?15:l.tolerancia_min;$('ljFechadas').value=(l.datas_fechadas||[]).map(f=>brData(f.data)+' '+f.motivo).join('\n');
   $('ljDiasTaxa').innerHTML=DIAS.map((d,i)=>`<label><input type="checkbox" value="${i}" ${(l.sinal_dias||[]).includes(i)?'checked':''}> ${d}</label>`).join('');
   $('ljSenhaG').value=l.senha_gerente;$('ljSenhaA').value=l.senha_assistente;$('ljLinkAv').value=l.link_avaliacao||'';$('ljErro').textContent='';
   $('ljDias').innerHTML=DIAS.map((d,i)=>`<label><input type="checkbox" value="${i}" ${l.dias_fechados.includes(i)?'checked':''}> ${d}</label>`).join('');
@@ -1361,7 +1371,7 @@ async function salvarLoja(){
     saloes:lojaEd.saloes.map(s=>({nome:String(s.nome).trim(),lugares:parseInt(s.lugares,10)||0})).filter(s=>s.nome),
     dias_fechados:[...$('ljDias').querySelectorAll('input:checked')].map(x=>+x.value),
     min_pessoas:+$('ljMin').value||1,max_pessoas:+$('ljMax').value||40,antecedencia_horas:+$('ljAnt').value||0,dias_maximo:+$('ljDiasMax').value||60,
-    sinal_a_partir_de:+$('ljSinalPes').value||0,sinal_valor:$('ljSinalVal').value,pix_chave:$('ljPix').value.trim(),pix_nome:$('ljPixNome').value.trim(),endereco:$('ljEnd').value.trim(),texto_reserva:$('ljTexto').value.trim(),tolerancia_min:$('ljTol').value===''?15:+$('ljTol').value,sinal_dias:[...$('ljDiasTaxa').querySelectorAll('input:checked')].map(x=>+x.value),sinal_datas:$('ljDatasTaxa').value,
+    sinal_a_partir_de:+$('ljSinalPes').value||0,sinal_valor:$('ljSinalVal').value,pix_chave:$('ljPix').value.trim(),pix_nome:$('ljPixNome').value.trim(),endereco:$('ljEnd').value.trim(),texto_reserva:$('ljTexto').value.trim(),tolerancia_min:$('ljTol').value===''?15:+$('ljTol').value,sinal_dias:[...$('ljDiasTaxa').querySelectorAll('input:checked')].map(x=>+x.value),sinal_datas:$('ljDatasTaxa').value,datas_fechadas:$('ljFechadas').value,
     senha_gerente:$('ljSenhaG').value.trim(),senha_assistente:$('ljSenhaA').value.trim(),link_avaliacao:$('ljLinkAv').value.trim()});
   if(l.min_pessoas>l.max_pessoas)return $('ljErro').textContent='O mínimo de pessoas é maior que o máximo.';
   const b=$('ljSalvar');b.disabled=true;$('ljErro').textContent='';
@@ -1422,7 +1432,7 @@ $('cBusca').oninput=()=>{clearTimeout(tBusca);tBusca=setTimeout(carregarClientes
 $('cFiltro').onchange=carregarClientes;
 // retaguarda
 $('btNovaLoja').onclick=()=>abrirLoja(null);
-$('rgSalvar').onclick=()=>carregarRegras({taxa_datas_rede:$('rgDatas').value,faltas_para_taxa:+$('rgFaltas').value,aniversario_valido_antes:+$('rgAnivAntes').value||0,aniversario_valido_depois:+$('rgAnivDepois').value||0});
+$('rgSalvar').onclick=()=>carregarRegras({datas_fechadas_rede:$('rgFechadas').value,taxa_datas_rede:$('rgDatas').value,faltas_para_taxa:+$('rgFaltas').value,aniversario_valido_antes:+$('rgAnivAntes').value||0,aniversario_valido_depois:+$('rgAnivDepois').value||0});
 $('gradeLojas').onclick=e=>{const ed=e.target.closest('[data-editar]');if(ed)return abrirLoja(ed.dataset.editar);const qr=e.target.closest('[data-qr]');if(qr)return abrirQr(qr.dataset.qr);const lk=e.target.closest('[data-link]');if(lk)copiar(LINK_RESERVA+'?loja='+lk.dataset.link)};
 $('ljCancelar').onclick=()=>$('modalLoja').classList.add('hidden');
 $('ljSalvar').onclick=salvarLoja;
