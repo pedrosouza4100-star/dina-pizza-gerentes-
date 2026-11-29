@@ -2491,7 +2491,7 @@ async function chkRecursos(){
 }
 async function chkServidorV2(){ if(_chkV2===null){ const rc=await chkRecursos(); if(_chkRecursos===null) return false; _chkV2=rc.includes('checklistV2'); } return _chkV2; }
 
-// ── Horário do checklist de abertura e do Start Dina (17h00–19h20; Isaac Manhã 9h30–11h50) ──
+// ── Horário do checklist de abertura e do Start Dina (17h00–19h20; Isaac Manhã 10h30–11h45) ──
 // Antes do horário: não abre. Depois: libera com aviso. 1º atraso do mês = aviso; do 2º em diante o placar
 // fica bloqueado a partir do dia seguinte até o administrador liberar. Quem decide e registra é o servidor.
 let CHK_SIT=null, CHK_OFFSET=0, _chkSitTimer=null;
@@ -2517,7 +2517,7 @@ function chkPosicao(){
   const m=chkMinH(chkHoraSP());
   return m<240 ? 'depois' : m<chkMinH(CHK_SIT.janela.ini) ? 'antes' : m<=chkMinH(CHK_SIT.janela.fim) ? 'dentro' : 'depois';
 }
-const CHK_JANELAS_TELA={'Isaac Manhã':{ini:'09:30',fim:'11:50'}};
+const CHK_JANELAS_TELA={'Isaac Manhã':{ini:'10:30',fim:'11:45'}};
 function chkJanelaAtual(){ return (CHK_SIT&&CHK_SIT.janela)||CHK_JANELAS_TELA[unidadeAtual]||{ini:'17:00',fim:'19:20'}; }
 function chkJanelaTxt(){ const j=chkJanelaAtual(); return j.ini.replace(':','h')+' às '+j.fim.replace(':','h'); }
 function renderAvisoHorario(){
