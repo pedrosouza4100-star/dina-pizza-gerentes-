@@ -459,7 +459,7 @@ function atualizarSinal(){
     const qp=lerPessoas('q'),pg=Math.max(1,qp.adultos+qp.criancas_6_10),gratis=qp.criancas_0_5;
     const prazo=($('data').value===hojeISO())?al.pix_min_hoje+' minutos':(al.pix_horas===1?'1 hora':al.pix_horas+' horas');
     a.hidden=false;
-    a.innerHTML=`💛 No à la carte pedimos uma <b>pré-reserva de ${brl(al.sinal)} por pessoa</b> via PIX (${brl(al.sinal*pg)} para ${pg} ${pg>1?'pessoas':'pessoa'}${gratis?`; criança${gratis>1?'s':''} de 0 a 5 anos não paga${gratis>1?'m':''}`:''}).<br><br><b>Não cobramos para fazer a reserva: este valor é descontado na sua conta.</b><br><br>Depois de reservar, você tem <b>${prazo}</b> para fazer o PIX. Sem o PIX, a reserva é cancelada automaticamente e o lugar fica livre. Os dados do PIX aparecem no final.`;
+    a.innerHTML=`💛 No à la carte pedimos uma <b>pré-reserva de ${brl(al.sinal)} por pessoa</b> via PIX (${brl(al.sinal*pg)} para ${pg} ${pg>1?'pessoas':'pessoa'}${gratis?`; criança${gratis>1?'s':''} de 0 a 5 anos não paga${gratis>1?'m':''}`:''}).<br><br><b>Não cobramos para fazer a reserva: este valor é descontado na sua conta.</b><br><br>Depois de reservar, você tem <b>${prazo}</b> para fazer o PIX${$('data').value===hojeISO()?'':' (reserva feita à noite: até as 12h do dia seguinte)'}. Sem o PIX, a reserva é cancelada automaticamente e o lugar fica livre. Os dados do PIX aparecem no final.`;
     return;
   }
   if(!l||!(l.sinal_valor>0)||!$('data').value){a.hidden=true;return}
