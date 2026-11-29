@@ -617,6 +617,12 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
           <button class="save-metas-btn" onclick="abrirChkItem(null)">+ Novo item</button>
         </div>
         <div id="chkAdmLista" style="margin-top:16px"><div style="color:var(--muted);font-size:0.85rem">Carregando...</div></div>
+        <div id="chtAdmBox" style="display:none;margin-top:26px">
+          <div class="section-title">⏱️ Tempo mínimo do checklist por loja</div>
+          <div style="font-size:0.8rem;color:var(--muted);line-height:1.6;margin:8px 0 12px">O placar só deixa salvar o checklist depois desse tempo, contado desde a primeira vez que o gerente abriu o checklist no dia. Ao lado, o tempo que a loja levou nos últimos 30 dias (mediana) e quantas vezes ficou abaixo do mínimo. Cada checklist também pede a foto de 2 itens sorteados na hora.</div>
+          <div id="chtAdmTabela"></div>
+          <button class="save-metas-btn" style="margin-top:12px" onclick="chtAdmSalvar()">Salvar tempos</button>
+        </div>
       </div>
     </div>
 
@@ -1898,6 +1904,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
   function mudarTab(e,nome){ abrirVista(nome); } // compatível com chamadas antigas
   function carregarTab(nome){
     if(nome==='checklist' && !chkAdmCarregado) carregarChkAdm();
+    if(nome==='checklist') chtAdmCarregar();
     if(nome==='regional' && !regAdmCarregado) carregarRegAdm();
     if(nome==='nutri' && !nutAdmCarregado) carregarNutAdm();
     // 27/11/2026: voltar para uma aba já aberta não recarrega tudo de novo (o Hoje na rede se atualiza sozinho a cada 2 min)
@@ -2266,6 +2273,24 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
   function chkLojasUI(){ return CHK_ISAAC_SEP?[['isaac-manha','Isaac Manhã'],['isaac-noite','Isaac Noite']].concat(CHK_LOJAS.filter(l=>l[0]!=='isaac')):CHK_LOJAS; }
   function chkExclDe(it,loja){ const l=it.lojasExcluidas||[]; return l.includes(loja)||(/^isaac-/.test(loja)&&l.includes('isaac'))||(loja==='isaac'&&l.includes('isaac-manha')&&l.includes('isaac-noite')); }
   function chkNomeLoja(sl){ return (CHK_LOJAS.concat([['isaac-manha','Isaac Manhã'],['isaac-noite','Isaac Noite']]).find(l=>l[0]===sl)||[sl,sl])[1]; }
+  // ── Tempo mínimo do checklist por loja (28/11/2026, servidor 2026-11-28-c, recurso chkTempoMin) ──
+  let CHT_ADM=null;
+  async function chtAdmCarregar(){
+    const box=document.getElementById('chtAdmBox'); if(!box) return;
+    try{
+      const rel=await chkAdmJsonp({action:'chkLjTempoRel',chave:ADM.hash||'',dias:30});
+      if(!rel||rel.ok!==true){ box.style.display='none'; return; }
+      CHT_ADM=rel; box.style.display='block';
+      const cel=(x,min)=>!x||!x.vezes?'<span style="color:var(--muted)">—</span>':'<b style="color:'+(x.mediana<min?'var(--danger)':'var(--green)')+'">'+x.mediana+' min</b><br><small style="color:var(--muted)">'+x.abaixo+' de '+x.vezes+' abaixo</small>';
+      document.getElementById('chtAdmTabela').innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.85rem"><tr style="text-align:left;color:var(--muted);font-size:0.72rem;text-transform:uppercase"><th style="padding:6px">Loja</th><th style="padding:6px">Mínimo abertura</th><th style="padding:6px">Levou (abertura)</th><th style="padding:6px">Mínimo fechamento</th><th style="padding:6px">Levou (fechamento)</th></tr>'+
+        rel.lojas.map(l=>'<tr style="border-top:1px solid var(--border)"><td style="padding:6px;font-weight:700">'+chkEsc(l.unidade)+'</td><td style="padding:6px"><input class="modal-input" type="number" min="0" max="120" style="width:80px" data-cht="'+chkEsc(l.unidade)+'|abertura" value="'+l.minimo.abertura+'"> min</td><td style="padding:6px">'+cel(l.abertura,l.minimo.abertura)+'</td><td style="padding:6px"><input class="modal-input" type="number" min="0" max="120" style="width:80px" data-cht="'+chkEsc(l.unidade)+'|fechamento" value="'+l.minimo.fechamento+'"> min</td><td style="padding:6px">'+cel(l.fechamento,l.minimo.fechamento)+'</td></tr>').join('')+'</table></div>';
+    }catch(e){ box.style.display='none'; }
+  }
+  async function chtAdmSalvar(){
+    const tempos={}; document.querySelectorAll('[data-cht]').forEach(i=>{ const [u,t]=i.dataset.cht.split('|'); (tempos[u]=tempos[u]||{})[t]=Number(i.value); });
+    try{ await chkAdmPost({action:'chkLjTempoMinSalvar',tempos}); showToast('Tempos salvos. Valem na próxima vez que o gerente abrir o checklist.','ok'); chtAdmCarregar(); }
+    catch(e){ showToast('Não salvou: '+e.message,'erro'); }
+  }
   async function carregarChkAdm(){
     const sel=document.getElementById('chkAdmLoja');
     if(!sel.options.length) sel.innerHTML='<option value="">Todas as lojas</option>'+CHK_LOJAS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
