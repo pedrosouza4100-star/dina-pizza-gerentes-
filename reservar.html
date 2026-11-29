@@ -110,6 +110,11 @@ input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,5
 .travavel .capa{display:none}
 .travavel.travado .capa{display:block;position:absolute;inset:0;z-index:5;cursor:not-allowed}
 .travavel.travado .travaDentro{opacity:.28;filter:grayscale(1)}
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tipo{border:2px solid var(--line);background:var(--panel2);border-radius:14px;padding:12px;font:600 16px Inter;color:var(--ink);cursor:pointer;text-align:left}
+.tipo small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:3px}
+.tipo.on{border-color:var(--yellow);background:#2e2a12}
+.prazoPix{margin-top:10px;background:#3b1414;border:1px solid #e53935;border-radius:10px;padding:10px 12px;color:#ffd6d6;font-size:14px}
 .exclusivo{margin-top:10px;background:#2e2a12;border:1px solid #6b5f17;color:#f6eaa8;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;text-align:left}
 .confirmar{background:var(--panel2);border:1px solid #2f6b46;border-radius:14px;padding:14px;margin-top:16px;text-align:center}
 .confirmar h3{margin:0;font:800 20px 'Baloo 2',sans-serif;color:#fff}
@@ -137,6 +142,13 @@ input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,5
     <div class="passo"><b>1</b> Onde e quando</div>
     <label for="loja">Unidade</label>
     <select id="loja"><option value="">Carregando unidades…</option></select>
+    <div id="tipoBox" hidden>
+      <span class="rotulo">O que você quer reservar?</span>
+      <div class="tipos" id="tipos">
+        <button type="button" class="tipo on" data-tipo="buffet">🍕 Buffet<small>Pizzas e acompanhamentos</small></button>
+        <button type="button" class="tipo" data-tipo="alacarte">🍽️ À la carte<small>Pratos do cardápio</small></button>
+      </div>
+    </div>
     <div class="exclusivo" id="exclusivo" hidden></div>
 
     <label for="data">Data</label><input type="date" id="data">
@@ -244,7 +256,7 @@ async function apiPost(body){
 const Demo=(()=>{
   const H=['18:30','19:00','19:30','20:00','20:30','21:00'];
   const lojas=[
-    {id:'sitio',nome:'Sítio Cercado',datas_fechadas:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}],whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
+    {id:'sitio',nome:'Sítio Cercado',alacarte:{lugares:80,salao:'Salão em cima do boliche',sinal:10,minimo:2,pix_horas:2,pix_min_hoje:30,texto:'Reserva para o à la carte. Para o Buffet de Pizzas e Acompanhamentos, escolha a reserva de buffet.'},datas_fechadas:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}],whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
     {id:'colombo',nome:'Colombo',whatsapp:'5541988888888',saloes:[{nome:'Salão Principal',lugares:40},{nome:'Salão Superior',lugares:110}],horarios:H,dias_fechados:[1],min_pessoas:4,max_pessoas:40,dias_maximo:60,sinal_a_partir_de:15,sinal_valor:10},
     {id:'agua-verde',nome:'Água Verde',whatsapp:'5541977777777',saloes:[{nome:'Salão Principal',lugares:50}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:30,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:0}];
   const w=v=>new Promise(r=>setTimeout(()=>r(v),300));
@@ -258,12 +270,16 @@ const Demo=(()=>{
       const l=lojas.find(x=>x.id===p.loja);
       const fx=(l.datas_fechadas||[]).find(f=>f.data===p.data);if(fx)return w({fechado:true,motivo:fx.motivo,horarios:[]});
       if(l.dias_fechados.includes(new Date(p.data+'T12:00').getDay()))return w({fechado:true,horarios:[]});
+      if(p.tipo==='alacarte')return w({fechado:false,tipo:'alacarte',reservas_dia:3,horarios:l.horarios.map(h=>({hora:h,encerrado:false,vagas:{[l.alacarte.salao]:l.alacarte.lugares-12}}))});
       return w({fechado:false,reservas_dia:7,horarios:l.horarios.map((h,k)=>({hora:h,encerrado:false,vagas:Object.fromEntries(l.saloes.map((s,i)=>[s.nome,i===1?Math.max(0,s.lugares-38):k>=3?Math.round(s.lugares*0.15):s.lugares-20]))}))});
     },
     post(b){
       const l=lojas.find(x=>x.id===b.loja_id);
       if(b.action==='clienteAlterar'){Object.assign(demoRes,{data:b.data,hora:b.hora,salao:b.salao,adultos:b.adultos,criancas_6_10:b.criancas_6_10,criancas_0_5:b.criancas_0_5,pessoas:b.adultos+b.criancas_6_10+b.criancas_0_5,alterada:true,status:demoRes.status==='confirmado'&&b.data!==demoRes.data?'notificado':demoRes.status});return w(Object.assign({},demoRes))}
       if(b.action==='clienteConfirmar'||b.action==='clienteCancelar'){demoRes.status=b.action==='clienteConfirmar'?'confirmado':'cancelado';return w(demoRes)}
+      if(b.tipo==='alacarte'){const pg=b.adultos+b.criancas_6_10,hj=new Date(Date.now()-3*3600e3).toISOString().slice(0,10),ate=new Date(Date.now()+(b.data===hj?30*60e3:2*3600e3)-3*3600e3).toISOString().slice(0,16).replace('T',' ');
+        return w({tipo:'alacarte',regras:{alterar_ate_horas:5,cancelar_ate_horas:24},texto_reserva:l.alacarte.texto,reserva:Object.assign({id:Math.random().toString(36).slice(2,8).toUpperCase(),token:'DEMO',status:'pendente'},b,{salao:l.alacarte.salao}),loja:{nome:l.nome,whatsapp:l.whatsapp},
+          sinal:{motivo:'alacarte',valor:l.alacarte.sinal*pg,por_pessoa:l.alacarte.sinal,pessoas:pg,pix_chave:'00.000.000/0001-00',pix_nome:'Dina Pizza Gastronomia',pix_ate:ate},fidelidade:{meta:5,pontos:1,faltam:4,cortesias:0,visitas:1}})}
       return w({regras:{alterar_ate_horas:5,cancelar_ate_horas:24},aguarda_loja:b.pessoas>40,texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',reserva:Object.assign({id:Math.random().toString(36).slice(2,8).toUpperCase(),token:'DEMO',status:'pendente'},b),loja:{nome:l.nome,whatsapp:l.whatsapp},
         sinal:l.sinal_valor&&((l.sinal_a_partir_de>0&&b.pessoas>=l.sinal_a_partir_de)||(l.sinal_dias||[]).includes(new Date(b.data+'T12:00').getDay()))?{motivo:'dia',valor:l.sinal_valor*(b.adultos+b.criancas_6_10),por_pessoa:l.sinal_valor,pessoas:b.adultos+b.criancas_6_10,pix_chave:'00.000.000/0001-00',pix_nome:'Dina Pizza Gastronomia'}:null,fidelidade:{meta:5,pontos:1,faltam:4,cortesias:0,visitas:1}});
     }
@@ -273,7 +289,25 @@ const Demo=(()=>{
 /* ======== TELA ======== */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const estado={lojas:[],loja:null,disp:null,hora:'',salao:''};
+const estado={lojas:[],loja:null,disp:null,hora:'',salao:'',tipo:'buffet'};
+/* Buffet ou à la carte: o à la carte tem salão, lugares, mínimo e PIX próprios */
+const ehAlc=()=>estado.tipo==='alacarte'&&!!(estado.loja&&estado.loja.alacarte);
+const saloesAtuais=()=>ehAlc()?[{nome:estado.loja.alacarte.salao,lugares:estado.loja.alacarte.lugares}]:(estado.loja?estado.loja.saloes:[]);
+const minPessoas=()=>ehAlc()?estado.loja.alacarte.minimo:((estado.loja&&estado.loja.min_pessoas)||1);
+function horaPixTxt(t){if(!t)return '';const d=t.slice(0,10),h=t.slice(11,16);return h+(d!==hojeISO()?' de '+brData(d).slice(0,5):'')}
+function textoTipo(){
+  const l=estado.loja;if(!l)return;
+  const txt=ehAlc()?l.alacarte.texto:l.texto_reserva;
+  $('exclusivo').hidden=!txt;$('exclusivo').textContent=(ehAlc()?'🍽️ ':'🍕 ')+(txt||'');
+  document.querySelectorAll('#tipos .tipo').forEach(b=>b.classList.toggle('on',b.dataset.tipo===estado.tipo));
+}
+function trocarTipo(t){
+  estado.tipo=t==='alacarte'&&estado.loja&&estado.loja.alacarte?'alacarte':'buffet';
+  textoTipo();if(!estado.loja)return;
+  if(pessoas()<minPessoas()){const q=lerPessoas('q');$('qAdu').value=Math.max(1,minPessoas()-q.criancas_6_10-q.criancas_0_5);somarPessoas('q')}
+  estado.hora='';estado.salao='';
+  atualizarSinal();carregarHorarios();
+}
 const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const brData=iso=>iso.split('-').reverse().join('/');
 /* Datas em que a loja vai estar fechada (24/12, 31/12, 01/01…) */
@@ -330,9 +364,11 @@ function trocarLoja(){
   estado.hora='';estado.salao='';
   if(estado.loja){
     $('data').max=somaDias(hojeISO(),estado.loja.dias_maximo);
-    $('exclusivo').hidden=!estado.loja.texto_reserva;$('exclusivo').textContent='🍕 '+(estado.loja.texto_reserva||'');
-    if(pessoas()<estado.loja.min_pessoas){const q=lerPessoas('q');$('qAdu').value=Math.max(1,estado.loja.min_pessoas-q.criancas_6_10-q.criancas_0_5);somarPessoas('q')}
-  }
+    $('tipoBox').hidden=!estado.loja.alacarte;
+    if(!estado.loja.alacarte)estado.tipo='buffet';
+    textoTipo();
+    if(pessoas()<minPessoas()){const q=lerPessoas('q');$('qAdu').value=Math.max(1,minPessoas()-q.criancas_6_10-q.criancas_0_5);somarPessoas('q')}
+  }else $('tipoBox').hidden=true;
   atualizarSinal();avisoGrupo();avisoFechadas();carregarHorarios();
 }
 
@@ -346,7 +382,7 @@ async function carregarHorarios(){
   if(box.querySelector('.chip'))box.style.opacity=.5;else box.innerHTML='<span class="vazio">Buscando horários…</span>';
   const meu=++pedido;
   try{
-    const d=await apiGet({action:'disponibilidade',loja:estado.loja.id,data:$('data').value});
+    const d=await apiGet(Object.assign({action:'disponibilidade',loja:estado.loja.id,data:$('data').value},ehAlc()?{tipo:'alacarte'}:{}));
     if(meu!==pedido)return;
     box.style.opacity='';estado.disp=d;desenharHorarios();
   }catch(e){if(meu===pedido){box.style.opacity='';box.innerHTML='';estado.disp=null;desenharSaloes();erro(e.message)}}
@@ -365,7 +401,7 @@ function desenharHorarios(){
   if(d&&d.fechado)travarForm('travaForm','dataFechada','data',msgFechado(d,$('data').value));
   if(!d||d.fechado){estado.hora='';$('prova').style.display='none';box.innerHTML='<span class="vazio">'+msgFechado(d,$('data').value)+'</span>';desenharSaloes();return}
   const anterior=estado.hora;estado.hora='';
-  const lug=Object.fromEntries(estado.loja.saloes.map(s=>[s.nome,s.lugares]));
+  const lug=Object.fromEntries(saloesAtuais().map(s=>[s.nome,s.lugares]));
   box.innerHTML=d.horarios.map(h=>{
     const livres=Object.entries(h.vagas).reduce((a,[n,v])=>a+v,0),total=Object.keys(h.vagas).reduce((a,n)=>a+(lug[n]||0),0);
     const max=Math.max(0,...Object.values(h.vagas));
@@ -390,8 +426,9 @@ function desenharSaloes(){
   const slot=estado.disp&&estado.disp.horarios.find(h=>h.hora===estado.hora);
   if(!l||!slot){estado.salao='';box.innerHTML='<span class="vazio">Escolha o horário para ver os salões.</span>';return}
   const anterior=estado.salao;estado.salao='';
-  const disponiveis=l.saloes.filter(s=>(slot.vagas[s.nome]||0)>=p);
-  box.innerHTML=l.saloes.map(s=>{
+  const sl=saloesAtuais();
+  const disponiveis=sl.filter(s=>(slot.vagas[s.nome]||0)>=p);
+  box.innerHTML=sl.map(s=>{
     const v=slot.vagas[s.nome]||0,nv=nivel(v,s.lugares,p);
     const on=nv.cabe&&(s.nome===anterior||disponiveis.length===1);if(on)estado.salao=s.nome;
     return `<button type="button" class="chip salao${on?' on':''}" data-s="${esc(s.nome)}" ${nv.cabe?'':'disabled'}>${esc(s.nome)}<small class="${nv.cls}">${nv.txt}</small></button>`;
@@ -402,6 +439,14 @@ const NOMES_DIA=['domingo','segunda-feira','terça-feira','quarta-feira','quinta
 /* Pré-reserva: texto acolhedor, explicando o porquê (casa cheia), nunca como ameaça. */
 function atualizarSinal(){
   const l=estado.loja,p=pessoas(),a=$('avisoSinal');
+  if(ehAlc()){
+    const al=l.alacarte;if(!(al.sinal>0)){a.hidden=true;return}
+    const qp=lerPessoas('q'),pg=Math.max(1,qp.adultos+qp.criancas_6_10),gratis=qp.criancas_0_5;
+    const prazo=($('data').value===hojeISO())?al.pix_min_hoje+' minutos':(al.pix_horas===1?'1 hora':al.pix_horas+' horas');
+    a.hidden=false;
+    a.innerHTML=`💛 No à la carte pedimos uma <b>pré-reserva de ${brl(al.sinal)} por pessoa</b> via PIX (${brl(al.sinal*pg)} para ${pg} ${pg>1?'pessoas':'pessoa'}${gratis?`; criança${gratis>1?'s':''} de 0 a 5 anos não paga${gratis>1?'m':''}`:''}).<br><br><b>Não cobramos para fazer a reserva: este valor é descontado na sua conta.</b><br><br>Depois de reservar, você tem <b>${prazo}</b> para fazer o PIX. Sem o PIX, a reserva é cancelada automaticamente e o lugar fica livre. Os dados do PIX aparecem no final.`;
+    return;
+  }
   if(!l||!(l.sinal_valor>0)||!$('data').value){a.hidden=true;return}
   const qp=lerPessoas('q'),pg=Math.max(1,qp.adultos+qp.criancas_6_10),gratis=qp.criancas_0_5;
   const iso=$('data').value,dia=new Date(iso+'T12:00:00').getDay(),dm=iso.slice(8,10)+'/'+iso.slice(5,7);
@@ -441,7 +486,7 @@ async function enviar(){
   if(!l)return erro('Escolha a unidade.');
   if(!estado.hora)return erro('Escolha um horário.');
   if(!estado.salao)return erro('Escolha o salão.');
-  const corpo={action:'criarReserva',loja_id:l.id,data:$('data').value,hora:estado.hora,salao:estado.salao,pessoas:pessoas(),
+  const corpo={action:'criarReserva',tipo:ehAlc()?'alacarte':'buffet',loja_id:l.id,data:$('data').value,hora:estado.hora,salao:estado.salao,pessoas:pessoas(),
     nome:$('nome').value.trim(),telefone:$('tel').value,aniversario:$('anivDia').value+'/'+$('anivMes').value,
     aceita_mensagens:$('aceite').checked,observacoes:$('obs').value.trim(),ocasiao:$('ocasiao').value,bolo:$('bolo').value,email:$('email').value.trim()};
   {const q=lerPessoas('q');corpo.adultos=q.adultos;corpo.criancas_6_10=q.criancas_6_10;corpo.criancas_0_5=q.criancas_0_5}
@@ -457,7 +502,7 @@ async function enviar(){
   if(!corpo.ocasiao)return erro('Conte pra gente qual é a ocasião da visita. 😊');
   if(corpo.ocasiao!=='Aniversário')corpo.bolo='';
   else if(!corpo.bolo)return erro('Conte pra gente se você vai trazer bolo. 🎂');
-  if(corpo.pessoas<(l.min_pessoas||1))return erro(`As reservas são a partir de ${l.min_pessoas} pessoas. Para grupos menores é só chegar, sem reserva. 😉`);
+  if(corpo.pessoas<minPessoas())return erro(ehAlc()?`As reservas do à la carte são a partir de ${minPessoas()} pessoas.`:`As reservas são a partir de ${l.min_pessoas} pessoas. Para grupos menores é só chegar, sem reserva. 😉`);
   const b=$('enviar');b.disabled=true;b.textContent='Enviando…';
   try{mostrarSucesso(await apiPost(corpo))}
   catch(e){if(/já tem uma reserva|Já existe uma reserva/i.test(e.message))return jaTemReserva(corpo,e.message);erro(e.message);carregarHorarios()}
@@ -469,11 +514,11 @@ function blocoFidelidade(f){
   if(!f)return '';
   const meta=f.meta||5;
   const titulo=f.visitas>0?'Parabéns! Sua reserva faz parte do Programa Fidelidade Dina Pizza':'Bem-vindo ao Programa Fidelidade Dina Pizza!';
-  const regra=`Faça ${meta} visitas com reserva e a ${meta+1}ª é por nossa conta: <b>buffet de cortesia</b>! A visita conta quando você chega na unidade.`;
+  const regra=`Faça ${meta} visitas com reserva e a ${meta+1}ª é por nossa conta: <b>buffet de cortesia</b> (ou o mesmo valor no à la carte)! A visita conta quando você chega na unidade.`;
   if(f.cortesias>0){ // esta reserva pode ser a visita de cortesia
     let b='';for(let i=1;i<=meta;i++)b+='<i class="ok">🍕</i>';b+='<i class="esta">🎁</i>';
     return `<div class="fid"><h3>🎉 Esta é a sua visita de cortesia!</h3><p>${regra}</p><div class="bolas">${b}</div>
-      <div class="presente">🎁 Você tem ${f.cortesias} buffet${f.cortesias>1?'s':''} de cortesia. Avise na chegada que quer usar nesta visita.</div></div>`;
+      <div class="presente">🎁 Você tem ${f.cortesias} buffet${f.cortesias>1?'s':''} de cortesia (ou o mesmo valor no à la carte). Avise na chegada que quer usar nesta visita.</div></div>`;
   }
   const depois=Math.min(meta,f.pontos+1),faltam=meta-depois;
   let bolas='';
@@ -497,22 +542,23 @@ function mostrarSucesso(res){
     <div class="codigo">${esc(r.id)}</div>
     <div class="resumo">
       <div><span>Unidade</span><b>${esc(res.loja.nome)}</b></div>
+      ${res.tipo==='alacarte'?'<div><span>Reserva</span><b>🍽️ À la carte</b></div>':''}
       <div><span>Data</span><b>${brData(r.data)} às ${esc(r.hora)}</b></div>
       <div><span>Pessoas</span><b>${r.pessoas}${detalhePessoas(r)}</b></div>
       <div><span>Salão</span><b>${esc(r.salao)}</b></div>
       ${l.endereco?`<div><span>Endereço</span><b>${esc(l.endereco)}</b></div>`:''}
       <div><span>Nome</span><b>${esc(r.nome)}</b></div>
     </div>
-    ${res.texto_reserva?`<div class="exclusivo">🍕 ${esc(res.texto_reserva)}</div>`:''}
+    ${res.texto_reserva?`<div class="exclusivo">${res.tipo==='alacarte'?'🍽️':'🍕'} ${esc(res.texto_reserva)}</div>`:''}
     ${s?blocoPix(s,res.loja,r):''}
-    ${s&&!s.pago&&!res.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>💛 Falta só o PIX</h3><p>Sua reserva fica <b>confirmada assim que a unidade receber o comprovante</b> da pré-reserva. Faça o PIX acima e toque em <b>Enviar comprovante no WhatsApp</b>.</p></div>`:''}
+    ${s&&!s.pago&&!res.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>💛 Falta só o PIX</h3><p>Sua reserva fica <b>confirmada assim que a unidade receber o comprovante</b> da pré-reserva. Faça o PIX acima e toque em <b>Enviar comprovante no WhatsApp</b>.</p>${s.pix_ate?`<div class="prazoPix">⏰ Faça o PIX até as <b>${horaPixTxt(s.pix_ate)}</b>. Depois disso, sem o PIX, a reserva é cancelada automaticamente e o lugar fica livre.</div>`:''}</div>`:''}
     ${s&&!s.pago&&!res.aguarda_loja?'':res.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>⏳ Aguardando a unidade</h3><p>Sua reserva para <b>${r.pessoas} pessoas</b> foi recebida, mas <b>ainda não está confirmada</b>. Grupos grandes precisam de um preparo especial: a unidade vai falar com você pelo WhatsApp para confirmar.</p></div>`:`<div class="confirmar" id="boxConfirmar">
       <h3>Falta só confirmar</h3>
       <p>Toque no botão para confirmar a sua reserva.</p>
       <button class="btn verde" type="button" id="btConfirmarAgora">✅ Confirmar minha reserva</button>
     </div>`}
     ${r.bolo==='SIM'?`<div class="aviso" style="text-align:left">🎂 <b>Perfeito!</b> Quando chegar, é só entregar o bolo para a nossa atendente na recepção: ele fica guardado em ambiente refrigerado até a hora do parabéns.</div>`:''}
-    <div class="aviso" style="text-align:left">🔖 <b>Guarde o código da sua reserva: <span style="color:var(--yellow);font-size:17px">${esc(r.id)}</span></b><br>Com ele e o seu WhatsApp você vê, altera ou cancela a reserva em <b>“Já reservou?”</b>, no topo da página de reservas, ou direto por <a href="${location.pathname}?r=${encodeURIComponent(r.id)}&t=${encodeURIComponent(r.token)}" style="color:var(--yellow)">este link</a>.<br><br>${regrasTexto(res.regras)}${res.lembrete_whats?`<br><br>📲 No dia da reserva, entre 9h e 14h, você recebe uma mensagem no WhatsApp para confirmar a sua presença.`:''}</div>
+    <div class="aviso" style="text-align:left">🔖 <b>Guarde o código da sua reserva: <span style="color:var(--yellow);font-size:17px">${esc(r.id)}</span></b><br>Com ele e o seu WhatsApp você vê${res.tipo==='alacarte'?'':', altera'} ou cancela a reserva em <b>“Já reservou?”</b>, no topo da página de reservas, ou direto por <a href="${location.pathname}?r=${encodeURIComponent(r.id)}&t=${encodeURIComponent(r.token)}" style="color:var(--yellow)">este link</a>.<br><br>${regrasTexto(res.regras,res.tipo==='alacarte')}${res.lembrete_whats?`<br><br>📲 No dia da reserva, entre 9h e 14h, você recebe uma mensagem no WhatsApp para confirmar a sua presença.`:''}</div>
     ${l.tolerancia_min?`<div class="aviso" style="text-align:left">⏳ Tolerância de <b>${l.tolerancia_min} minutos</b>: após o horário, a reserva poderá ser cancelada.${s&&!s.pago?' '+politicaPix(true):''}</div>`:''}
     ${blocoFidelidade(res.fidelidade)}
     <button class="btn claro" type="button" onclick="location.href=location.pathname+(estado.loja?'?loja='+estado.loja.id:'')">Fazer outra reserva</button>
@@ -532,6 +578,7 @@ function blocoPix(s,loja,r){
   if(!s||s.pago)return '';
   const msg=`Olá! Segue o comprovante da pré-reserva da reserva ${r.id} (${brData(r.data)} às ${r.hora}, ${r.pessoas} pessoas).`;
   return `<div class="pix"><h3>💛 Para guardar a sua mesa</h3>
+    ${s.motivo==='alacarte'?'<div style="margin-bottom:8px"><b>Não cobramos para fazer a reserva: este valor é descontado na sua conta.</b></div>':''}
     <div>${s.motivo==='dia'?'Este é o nosso dia mais disputado. ':s.motivo==='data'?'Esta é uma data especial e a casa fica cheia. ':''}Faça a pré-reserva de <b>${brl(s.valor)}</b>${s.por_pessoa?` (${brl(s.por_pessoa)} por pessoa)`:''} por PIX para <b>${esc(s.pix_nome||'')}</b>. O valor é <b>descontado da conta de quem fez a reserva</b>.</div>
     <div style="margin-top:10px;font-size:13px;color:var(--muted)">${politicaPix()}</div>
     <div class="chave"><input readonly value="${esc(s.pix_chave||'')}" id="chavePix"><button type="button" id="copiar">Copiar</button></div>
@@ -553,7 +600,7 @@ async function abrirMinhaReserva(id,t){
 }
 function desenharMinhaReserva(v){
   const L=v.loja,st=v.status,ativa=['pendente','notificado','confirmado'].includes(st)&&!v.passou;
-  const titulo=st==='cancelado'?'Reserva cancelada':st==='chegou'?'Obrigado pela visita! 🍕':v.passou?'Essa reserva já passou':st==='confirmado'?'✅ Reserva confirmada!':'Confirme a sua reserva';
+  const titulo=v.caiu_sem_pix?'Reserva cancelada: o PIX não chegou':st==='cancelado'?'Reserva cancelada':st==='chegou'?'Obrigado pela visita! 🍕':v.passou?'Essa reserva já passou':st==='confirmado'?'✅ Reserva confirmada!':'Confirme a sua reserva';
   const icone=st==='cancelado'?'✕':st==='chegou'||st==='confirmado'?'✓':v.passou?'🕒':'📅';
   $('okCard').innerHTML=`
     <div class="selo ${st==='cancelado'?'off':''}">${icone}</div>
@@ -561,24 +608,27 @@ function desenharMinhaReserva(v){
     <p style="color:var(--muted);margin:4px 0 0">Olá, ${esc(v.nome)}! Código <b style="color:var(--yellow)">${esc(v.id)}</b></p>
     <div class="resumo">
       <div><span>Unidade</span><b>${esc(L.nome)}</b></div>
+      ${v.tipo==='alacarte'?'<div><span>Reserva</span><b>🍽️ À la carte</b></div>':''}
       <div><span>Data</span><b>${brData(v.data)} às ${esc(v.hora)}</b></div>
       <div><span>Pessoas</span><b>${v.pessoas}${detalhePessoas(v)}</b></div>
       ${v.salao?`<div><span>Salão</span><b>${esc(v.salao)}</b></div>`:''}
       ${L.endereco?`<div><span>Endereço</span><b>${esc(L.endereco)}</b></div>`:''}
     </div>
-    ${L.texto_reserva?`<div class="exclusivo">🍕 ${esc(L.texto_reserva)}</div>`:''}
+    ${L.texto_reserva?`<div class="exclusivo">${v.tipo==='alacarte'?'🍽️':'🍕'} ${esc(L.texto_reserva)}</div>`:''}
+    ${v.caiu_sem_pix?`<div class="prazoPix">O PIX da pré-reserva não chegou até as <b>${horaPixTxt(v.pix_ate)}</b>, então a reserva foi cancelada automaticamente e o lugar ficou livre. Se ainda quiser vir, faça uma nova reserva.</div>`:''}
     ${ativa&&v.taxa&&!v.taxa.pago?blocoPix(v.taxa,L,v):''}
     ${ativa&&st!=='confirmado'&&v.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>⏳ Aguardando a unidade</h3><p>Grupos grandes são confirmados pela própria unidade. Ela vai falar com você pelo WhatsApp.</p></div>`:''}
-    ${ativa&&st!=='confirmado'&&!v.aguarda_loja&&v.aguarda_pix?`<div class="confirmar" style="border-color:var(--yellow)"><h3>💛 Aguardando o comprovante do PIX</h3><p>Sua reserva é confirmada pela unidade assim que ela receber o comprovante da pré-reserva pelo WhatsApp.</p></div>`:''}
+    ${ativa&&st!=='confirmado'&&!v.aguarda_loja&&v.aguarda_pix?`<div class="confirmar" style="border-color:var(--yellow)"><h3>💛 Aguardando o comprovante do PIX</h3><p>Sua reserva é confirmada pela unidade assim que ela receber o comprovante da pré-reserva pelo WhatsApp.</p>${v.pix_ate?`<div class="prazoPix">⏰ Faça o PIX até as <b>${horaPixTxt(v.pix_ate)}</b>. Sem o PIX, a reserva é cancelada automaticamente.</div>`:''}</div>`:''}
     ${ativa&&st!=='confirmado'&&!v.aguarda_loja&&!v.aguarda_pix?`<button class="btn verde" type="button" id="btConf">✅ Confirmar presença</button>`:''}
     ${ativa&&v.bolo==='SIM'?`<div class="aviso" style="text-align:left">🎂 <b>Perfeito!</b> Quando chegar, é só entregar o bolo para a nossa atendente na recepção: ele fica guardado em ambiente refrigerado até a hora do parabéns.</div>`:''}
     ${ativa&&st==='confirmado'?`<div class="confirmar ok"><h3>Te esperamos! 🍕</h3><p>Sua presença está confirmada${L.tolerancia_min?'. Tolerância de '+L.tolerancia_min+' minutos após o horário':''}.</p></div>`:''}
     ${v.alterada?`<div class="confirmar ok"><h3>✏️ Reserva alterada!</h3><p>${st==='confirmado'?'Está tudo certo.':'Confirme a presença no botão abaixo.'}</p></div>`:''}
     ${ativa&&v.pode_alterar?`<button class="btn claro" type="button" id="btAlt">✏️ Alterar data, horário ou pessoas</button>`:''}
-    ${ativa&&!v.pode_alterar?`<p class="duvida">Faltando menos de ${horasTxt(v.alterar_ate_horas||5)}, para alterar fale com a unidade.</p>`:''}
+    ${ativa&&v.so_unidade_altera?`<p class="duvida">Reserva do à la carte: para mudar data, horário ou pessoas, fale com a unidade.${L.whatsapp?` <a href="https://wa.me/${L.whatsapp}?text=${encodeURIComponent('Olá! Quero alterar a minha reserva do à la carte '+v.id+' ('+brData(v.data)+' às '+v.hora+').')}" target="_blank" rel="noopener">Falar com a unidade</a>`:''}</p>`:''}
+    ${ativa&&!v.pode_alterar&&!v.so_unidade_altera?`<p class="duvida">Faltando menos de ${horasTxt(v.alterar_ate_horas||5)}, para alterar fale com a unidade.</p>`:''}
     ${ativa&&v.pode_cancelar!==false?`<button class="btn claro" type="button" id="btCanc">Não vou poder ir — cancelar</button>`:''}
     ${ativa&&v.pode_cancelar===false?`<p class="duvida">Faltando menos de ${horasTxt(v.cancelar_ate_horas||24)}, o cancelamento é feito pela unidade.${L.whatsapp?` <a href="https://wa.me/${L.whatsapp}?text=${encodeURIComponent('Olá! Não vou conseguir ir na reserva '+v.id+' ('+brData(v.data)+' às '+v.hora+').')}" target="_blank" rel="noopener">Avisar a unidade</a>`:''}</p>`:''}
-    ${ativa?`<div class="aviso" style="text-align:left;font-size:13px">${regrasTexto({alterar_ate_horas:v.alterar_ate_horas,cancelar_ate_horas:v.cancelar_ate_horas})}</div>`:''}
+    ${ativa?`<div class="aviso" style="text-align:left;font-size:13px">${regrasTexto({alterar_ate_horas:v.alterar_ate_horas,cancelar_ate_horas:v.cancelar_ate_horas},v.tipo==='alacarte')}</div>`:''}
     ${!ativa?`<a class="btn" href="${location.pathname}?loja=${encodeURIComponent(L.id)}">Fazer nova reserva</a>`:''}
     ${L.whatsapp?`<p class="duvida">Precisa mudar data ou horário? <a href="https://wa.me/${L.whatsapp}" target="_blank" rel="noopener">Fale com a unidade</a></p>`:''}`;
   if(v.taxa)ligarCopiar(v.taxa);
@@ -594,6 +644,7 @@ async function decidir(acao,b,txt){
 
 /* ======== EVENTOS ======== */
 $('loja').onchange=trocarLoja;
+$('tipos').onclick=e=>{const b=e.target.closest('.tipo');if(b)trocarTipo(b.dataset.tipo)};
 $('data').onchange=()=>{atualizarSinal();carregarHorarios()};
 $('pessoas').oninput=()=>{atualizarSinal();avisoGrupo();if(estado.disp)desenharHorarios()};
 $('qPessoas').innerHTML=blocoPessoas('q',2,0,0);ligarPessoas('q',()=>{$('pessoas').value=lerPessoas('q').total;$('pessoas').oninput()});
@@ -706,8 +757,9 @@ function abrirAlterar(v){
 
 /* ======== REGRAS DE ALTERAÇÃO E CANCELAMENTO (aparecem para o cliente) ======== */
 function horasTxt(h){h=+h;return h===24?'1 dia':h%24===0?(h/24)+' dias':h+' h'}
-function regrasTexto(g){
+function regrasTexto(g,alc){
   g=g||{};const a=g.alterar_ate_horas==null?5:g.alterar_ate_horas,c=g.cancelar_ate_horas==null?24:g.cancelar_ate_horas;
+  if(alc)return `✏️ <b>Alterar</b> a reserva do à la carte: só pela unidade, pelo WhatsApp.<br>✕ <b>Cancelar</b>: até <b>${horasTxt(c)} antes</b> do horário da reserva. Depois disso, fale com a unidade.`;
   return `✏️ <b>Alterar</b> data, horário ou número de pessoas: até <b>${horasTxt(a)} antes</b>, se houver lugar.<br>✕ <b>Cancelar</b>: até <b>${horasTxt(c)} antes</b> do horário da reserva. Depois disso, fale com a unidade.`;
 }
 
