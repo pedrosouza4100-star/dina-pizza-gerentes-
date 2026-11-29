@@ -2522,7 +2522,7 @@ function chkJanelaAtual(){ return (CHK_SIT&&CHK_SIT.janela)||CHK_JANELAS_TELA[un
 function chkJanelaTxt(){ const j=chkJanelaAtual(); return j.ini.replace(':','h')+' às '+j.fim.replace(':','h'); }
 function renderAvisoHorario(){
   const el=document.getElementById('chkAvisoHorario'); if(!el) return;
-  el.innerHTML=`⏰ <b>O checklist de abertura e o Start Dina devem ser feitos das <span style="color:#FFD000">${chkJanelaTxt()}</span>.</b><br><span style="color:#ff8a8a;font-weight:700">Você tem 2 chances no mês. No 3º atraso, o seu placar será bloqueado e você terá que pedir autorização para o desbloqueio.</span><br><b>Respeite os horários do preenchimento do placar.</b>`;
+  el.innerHTML=`⏰ <b>O checklist de abertura e o Start Dina devem ser feitos das <span style="color:#FFD000">${chkJanelaTxt()}</span>.</b><br><span style="color:#ff8a8a;font-weight:700">Os atrasos do mês são acompanhados pela gestão. Se continuarem, o seu placar será bloqueado e você terá que pedir autorização para o desbloqueio.</span><br><b>Respeite os horários do preenchimento do placar.</b>`;
 }
 function atualizarTextoAntesDoHorario(){
   if(chkAberturaFeita||!CHK_SIT) return;
@@ -2534,7 +2534,7 @@ function renderBloqueioPlacar(){
   const b=CHK_SIT&&CHK_SIT.bloqueio;
   clearTimeout(_chkSitTimer);
   if(!b){ ov.style.display='none'; _chkSitTimer=setTimeout(carregarSituacaoChk, 5*60000); return; }
-  document.getElementById('chkBloqTexto').innerHTML=`O <b>${(b.oque||'Checklist de abertura').toLowerCase()}</b> do dia <b>${b.dia}</b> foi feito às <b>${b.hora}</b>, fora do horário (${chkJanelaTxt()}).<br><br>Foi o <b>${b.n}º atraso do mês</b>. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.`;
+  document.getElementById('chkBloqTexto').innerHTML=`O <b>${(b.oque||'Checklist de abertura').toLowerCase()}</b> do dia <b>${b.dia}</b> foi feito às <b>${b.hora}</b>, fora do horário (${chkJanelaTxt()}).<br><br>Os atrasos do mês passaram do limite. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.`;
   const bt=document.getElementById('chkBloqBtn'), stt=document.getElementById('chkBloqStatus');
   if(b.pedido){ bt.style.display='none'; stt.textContent='⏳ Pedido de desbloqueio enviado'+(b.pedidoEm?' em '+b.pedidoEm:'')+'. Aguarde o administrador liberar — esta tela se atualiza sozinha.'; }
   else { bt.style.display='block'; bt.disabled=false; stt.textContent=''; }
@@ -2554,13 +2554,16 @@ function chkMostrarAviso(titulo, html, botao, aoFechar){
   b.onclick=()=>{ document.getElementById('chkHorarioAviso').style.display='none'; if(aoFechar) aoFechar(); };
   document.getElementById('chkHorarioAviso').style.display='flex';
 }
-function chkTextoAtraso(n, hora, depoisDeSalvar, bloqueiaEm, oque){
+// 28/11/2026: o gerente não vê a contagem de atrasos nem em qual atraso o placar bloqueia (decisão do Robson); quem decide é o servidor (atraso.bloqueia)
+function chkTolerados(){ return CHK_SIT&&CHK_SIT.tolerados!==undefined?Number(CHK_SIT.tolerados):2; }
+function chkVaiBloquear(n){ return n>chkTolerados(); }
+function chkTextoAtraso(n, hora, depoisDeSalvar, bloqueiaEm, oque, bloqueia){
   oque=oque||'checklist de abertura';
+  if(bloqueia===undefined) bloqueia=chkVaiBloquear(n);
   const base=`O checklist de abertura e o Start Dina devem ser feitos das <b style="color:#FFD000">${chkJanelaTxt()}</b>. ${depoisDeSalvar?'Você salvou o '+oque+' às':'Agora são'} <b>${hora}</b>.<br><br>`;
   const fim='<br><br><b>Respeite os horários do preenchimento do placar.</b>';
-  if(n<=1) return base+`Este é o seu <b>1º atraso no mês</b>: hoje está liberado. Você ainda tem <b>1 chance</b>.<br><br><span style="color:#ff6b6b;font-weight:800">No 3º atraso, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
-  if(n===2) return base+`Este é o seu <b>2º atraso no mês</b>: hoje ainda está liberado, mas esta foi a sua <b>ÚLTIMA CHANCE</b>.<br><br><span style="color:#ff6b6b;font-weight:800;font-size:1.05em">No próximo atraso, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
-  return base+`Este é o seu <b>${n}º atraso no mês</b>.<br><br><span style="color:#ff6b6b;font-weight:800;font-size:1.05em">${depoisDeSalvar?'O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ'+(bloqueiaEm?' ('+bloqueiaEm+')':''):'AO SALVAR AGORA, O SEU PLACAR SERÁ BLOQUEADO AMANHÃ'} e só volta a funcionar quando o administrador liberar.</span>`+fim;
+  if(!bloqueia) return base+`${depoisDeSalvar?'Este atraso ficou <b>registrado</b>':'Se fizer agora, o atraso fica <b>registrado</b>'}. Os atrasos do mês são acompanhados pela gestão.<br><br><span style="color:#ff6b6b;font-weight:800">Se os atrasos continuarem, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
+  return base+`<span style="color:#ff6b6b;font-weight:800;font-size:1.05em">${depoisDeSalvar?'O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ'+(bloqueiaEm?' ('+bloqueiaEm+')':''):'AO SALVAR AGORA, O SEU PLACAR SERÁ BLOQUEADO AMANHÃ'} e só volta a funcionar quando o administrador liberar.</span>`+fim;
 }
 // atraso já registrado hoje (checklist ou Start Dina): o outro não conta de novo
 function chkAtrasoHoje(){ return !!(CHK_SIT&&CHK_SIT.ultimoAtraso&&CHK_SIT.ultimoAtraso.dia===CHK_SIT.hoje); }
@@ -3299,7 +3302,7 @@ async function _salvarChecklist(){
   if(turno==='abertura' && r.atraso && !r.atraso.perdoado){
     if(CHK_SIT) CHK_SIT.atrasosMes=r.atraso.n;
     if(CHK_SIT) CHK_SIT.ultimoAtraso={dia:CHK_SIT.hoje,hora:r.atraso.hora,n:r.atraso.n,oque:'Checklist de abertura'};
-    setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura'), 'Entendi', null), 1600);
+    setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura', !!r.atraso.bloqueia), 'Entendi', null), 1600);
   }
   setTimeout(()=>{ fecharChecklistForm(); carregarStatusChecklist(); carregarChkAbertos(); if(turno==='abertura'){ const c=document.getElementById('cardStartDina'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'}); } },1500);
   return true;
@@ -3394,7 +3397,7 @@ function salvarStartDinaAgora(){
     }
     if(!d||!d.atraso||d.atraso.perdoado) return;
     if(CHK_SIT){ CHK_SIT.atrasosMes=d.atraso.n; CHK_SIT.ultimoAtraso={dia:CHK_SIT.hoje,hora:d.atraso.hora,n:d.atraso.n,oque:'Start Dina'}; }
-    chkMostrarAviso(d.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 START DINA FORA DO HORÁRIO', chkTextoAtraso(d.atraso.n, d.atraso.hora, true, d.atraso.bloqueiaEm, 'Start Dina'), 'Entendi', null);
+    chkMostrarAviso(d.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 START DINA FORA DO HORÁRIO', chkTextoAtraso(d.atraso.n, d.atraso.hora, true, d.atraso.bloqueiaEm, 'Start Dina', !!d.atraso.bloqueia), 'Entendi', null);
   });
   const info=document.getElementById('startSalvoInfo');
   const hora=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
@@ -5237,9 +5240,8 @@ function limpar(){
 const TV_TELAS=[
   ['aviso','⚠️ Aviso ao abrir: fazer o checklist de abertura'],
   ['antes','⏰ Abertura antes do horário ("Ainda não é hora")'],
-  ['atraso1','🚨 1º atraso do mês no horário'],
-  ['atraso2','🚨 2º atraso do mês (última chance)'],
-  ['atraso3','🚨 3º atraso (placar bloqueado amanhã)'],
+  ['atraso1','🚨 Atraso no horário (só aviso)'],
+  ['atraso3','🚨 Atraso que passa do limite (placar bloqueado amanhã)'],
   ['bloq','🔒 Placar bloqueado (pedir desbloqueio)'],
   ['geo','📍 Fora da loja (com o 🆘 pedido ao GDI)'],
   ['apar','📱 Celular aguardando autorização'],
@@ -5269,8 +5271,8 @@ function tvVer(k){
   const u=unidadeAtual||'Loja', agora=new Date().toTimeString().slice(0,5);
   if(k==='aviso'){ const h=document.getElementById('chkAvisoHorario'); if(h) h.innerHTML='⏰ Horário do checklist de abertura e do Start Dina: <b>'+tvJanela()+'</b>.'; document.getElementById('chkAvisoOverlay').style.display='flex'; }
   else if(k==='antes') chkMostrarAviso('⏰ AINDA NÃO É HORA','O checklist de abertura só pode ser feito no horário.<br><br>Horário do checklist: <b>'+tvJanela()+'</b>. Volte no horário certo.','Entendi',null);
-  else if(k.indexOf('atraso')===0){ const n=+k.slice(6); chkMostrarAviso(n>=3?'🚨 PLACAR SERÁ BLOQUEADO':'🚨 FORA DO HORÁRIO', chkTextoAtraso(n,agora,true,''), 'Entendi', null); }
-  else if(k==='bloq'){ document.getElementById('chkBloqTexto').innerHTML='O <b>checklist de abertura</b> do dia <b>ontem</b> foi feito às <b>19h47</b>, fora do horário ('+tvJanela()+').<br><br>Foi o <b>3º atraso do mês</b>. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.'; const bt=document.getElementById('chkBloqBtn'); bt.style.display='block'; bt.disabled=false; document.getElementById('chkBloqStatus').textContent=''; document.getElementById('chkBloqPlacar').style.display='flex'; }
+  else if(k.indexOf('atraso')===0){ const n=+k.slice(6); chkMostrarAviso(n>=3?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(n,agora,true,'','checklist de abertura',n>=3), 'Entendi', null); }
+  else if(k==='bloq'){ document.getElementById('chkBloqTexto').innerHTML='O <b>checklist de abertura</b> do dia <b>ontem</b> foi feito às <b>19h47</b>, fora do horário ('+tvJanela()+').<br><br>Os atrasos do mês passaram do limite. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.'; const bt=document.getElementById('chkBloqBtn'); bt.style.display='block'; bt.disabled=false; document.getElementById('chkBloqStatus').textContent=''; document.getElementById('chkBloqPlacar').style.display='flex'; }
   else if(k==='geo'){ mostrarGeo('fora',{distancia:850,precisao:20}); document.getElementById('excBox').style.display='block'; document.getElementById('geoOverlay').style.display='flex'; }
   else if(k==='apar'||k==='aparNao'){ aplicarAparelho(k==='apar'?'pendente':'recusado'); document.getElementById('aparOverlay').style.display='flex'; try{ clearTimeout(_aparTimer); }catch(e){} }
   else if(k==='pausa'){ let p=document.getElementById('tvPausa'); if(!p){ p=document.createElement('div'); p.id='tvPausa'; p.style.cssText='position:fixed;inset:0;z-index:950;background:#07090E;display:none;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif'; document.body.appendChild(p); }
