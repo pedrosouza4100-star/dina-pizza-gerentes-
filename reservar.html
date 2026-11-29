@@ -18,6 +18,15 @@
   --r:18px;
 }
 *{box-sizing:border-box}
+/* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,svg,video,canvas{max-width:100%}
+input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+select{max-width:100%}
+@media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+/* fim do PADRÃO CELULAR */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;border-top:3px solid var(--red)}
 .hero{position:relative;overflow:hidden;text-align:center;padding:24px 16px 78px;
   background:radial-gradient(circle at 50% -40%,#e8323a55,transparent 65%)}
@@ -34,7 +43,7 @@ select,input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid
 select:focus,input:focus,textarea:focus{outline:none;border-color:var(--orange);box-shadow:0 0 0 3px #f28a3026}
 ::placeholder{color:#6f6b66}
 textarea{min-height:70px;resize:vertical}
-.linha{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.linha{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .contador{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2)}
 .contador button{width:48px;height:46px;border:0;background:#2d2d32;font-size:22px;color:var(--yellow);cursor:pointer;font-weight:700}
 .contador button:active{background:#38383e}
@@ -121,7 +130,7 @@ input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,5
 .brinde .cod{display:inline-block;margin:8px 0;padding:6px 14px;border:2px dashed var(--yellow);border-radius:10px;font-size:22px;font-weight:800;letter-spacing:2px;color:var(--yellow)}
 .brinde p{margin:6px 0;color:#d7f0dc;font-size:14px}
 .brinde .alc{margin-top:8px;background:#3b1414;border-radius:10px;padding:8px;color:#ffd6d6;font-size:13px}
-.tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tipos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tipo{border:2px solid var(--line);background:var(--panel2);border-radius:14px;padding:12px;font:600 16px Inter;color:var(--ink);cursor:pointer;text-align:left}
 .tipo small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:3px}
 .tipo.on{border-color:var(--yellow);background:#2e2a12}
