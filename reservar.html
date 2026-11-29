@@ -110,6 +110,17 @@ input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,5
 .travavel .capa{display:none}
 .travavel.travado .capa{display:block;position:absolute;inset:0;z-index:5;cursor:not-allowed}
 .travavel.travado .travaDentro{opacity:.28;filter:grayscale(1)}
+.roletaBanner{margin:0 0 12px;background:linear-gradient(90deg,#3a1414,#3b2f0c);border:1px solid #6b5f17;border-radius:12px;padding:10px 12px;font-size:15px;color:#ffe9a8;text-align:center}
+.roleta{margin-top:16px;border:2px solid var(--yellow);border-radius:16px;padding:16px;background:#1b1a10;text-align:center}
+.roleta h3{margin:0 0 4px;color:var(--yellow)}
+.rodaWrap{position:relative;width:min(290px,80vw);aspect-ratio:1;margin:14px auto 8px}
+.roda{width:100%;height:100%;display:block;transition:transform 4.6s cubic-bezier(.15,.7,.12,1)}
+.ponteiro{position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:28px solid #fff;z-index:2;filter:drop-shadow(0 2px 3px #000)}
+.brinde{margin-top:16px;border:2px solid #43a047;border-radius:16px;padding:16px;background:#12261a;text-align:center}
+.brinde .ganhou{font-size:20px;font-weight:800;color:#fff;margin:6px 0}
+.brinde .cod{display:inline-block;margin:8px 0;padding:6px 14px;border:2px dashed var(--yellow);border-radius:10px;font-size:22px;font-weight:800;letter-spacing:2px;color:var(--yellow)}
+.brinde p{margin:6px 0;color:#d7f0dc;font-size:14px}
+.brinde .alc{margin-top:8px;background:#3b1414;border-radius:10px;padding:8px;color:#ffd6d6;font-size:13px}
 .tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tipo{border:2px solid var(--line);background:var(--panel2);border-radius:14px;padding:12px;font:600 16px Inter;color:var(--ink);cursor:pointer;text-align:left}
 .tipo small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:3px}
@@ -138,6 +149,7 @@ input.dataFechada{border-color:#e53935!important;box-shadow:0 0 0 2px rgba(229,5
 
 <main>
   <section class="card" id="formCard">
+    <div class="roletaBanner" id="roletaBanner" hidden>🎡 Reserve e gire a roleta: <b>todo mundo ganha!</b></div>
     <span class="jaRes">Já reservou? <a id="lnkJaRes">Ver, alterar ou cancelar a minha reserva</a></span>
     <div class="passo"><b>1</b> Onde e quando</div>
     <label for="loja">Unidade</label>
@@ -256,7 +268,7 @@ async function apiPost(body){
 const Demo=(()=>{
   const H=['18:30','19:00','19:30','20:00','20:30','21:00'];
   const lojas=[
-    {id:'sitio',nome:'Sítio Cercado',alacarte:{lugares:80,salao:'Salão em cima do boliche',sinal:10,minimo:2,pix_horas:2,pix_min_hoje:30,texto:'Reserva para o à la carte. Para o Buffet de Pizzas e Acompanhamentos, escolha a reserva de buffet.'},datas_fechadas:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}],whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
+    {id:'sitio',nome:'Sítio Cercado',roleta:true,alacarte:{lugares:80,salao:'Salão em cima do boliche',sinal:10,minimo:2,pix_horas:2,pix_min_hoje:30,texto:'Reserva para o à la carte. Para o Buffet de Pizzas e Acompanhamentos, escolha a reserva de buffet.'},datas_fechadas:[{data:'2026-12-24',motivo:'Véspera de Natal'},{data:'2026-12-31',motivo:'Véspera de Ano Novo'},{data:'2027-01-01',motivo:'Ano Novo'}],whatsapp:'5541999999999',texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',saloes:[{nome:'Salão com Espaço Kids',lugares:140},{nome:'Salão Entrada da Loja',lugares:50},{nome:'Salão Música ao Vivo',lugares:100}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:150,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,sinal_dias:[6],sinal_datas:['12/06'],tolerancia_min:15,endereco:'R. Izaac Ferreira da Cruz, 3700 - Sítio Cercado'},
     {id:'colombo',nome:'Colombo',whatsapp:'5541988888888',saloes:[{nome:'Salão Principal',lugares:40},{nome:'Salão Superior',lugares:110}],horarios:H,dias_fechados:[1],min_pessoas:4,max_pessoas:40,dias_maximo:60,sinal_a_partir_de:15,sinal_valor:10},
     {id:'agua-verde',nome:'Água Verde',whatsapp:'5541977777777',saloes:[{nome:'Salão Principal',lugares:50}],horarios:H,dias_fechados:[],min_pessoas:4,max_pessoas:30,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:0}];
   const w=v=>new Promise(r=>setTimeout(()=>r(v),300));
@@ -275,12 +287,14 @@ const Demo=(()=>{
     },
     post(b){
       const l=lojas.find(x=>x.id===b.loja_id);
+      if(b.action==='roletaGirar'){const it=[{id:'boliche',curto:'15 min de boliche'},{id:'fichas',curto:'6 fichas de fliperama'},{id:'pizza_doce',curto:'Pizza doce'},{id:'borda',curto:'Borda grátis'},{id:'chope',curto:'Chope 500 ml',alcool:true},{id:'alexander',curto:'Alexander',alcool:true},{id:'pina',curto:'Piña colada',alcool:true},{id:'caipira',curto:'Caipira de morango',alcool:true}],x=it[Math.floor(Math.random()*it.length)],nomes={boliche:'15 minutos de boliche',fichas:'2 combos de 3 fichas de fliperama (6 fichas)',pizza_doce:'Pizza doce pequena grátis na compra de uma pizza grande, big ou giga',borda:'Borda recheada grátis na compra de uma pizza giga',chope:'Chope 500 ml',alexander:'Coquetel Alexander',pina:'Coquetel piña colada',caipira:'Caipira de morango'};
+        return w({codigo:'BR-'+Math.random().toString(36).slice(2,6).toUpperCase(),brinde_id:x.id,brinde:nomes[x.id],alcool:!!x.alcool,situacao:'aguardando',validade_dias:30})}
       if(b.action==='clienteAlterar'){Object.assign(demoRes,{data:b.data,hora:b.hora,salao:b.salao,adultos:b.adultos,criancas_6_10:b.criancas_6_10,criancas_0_5:b.criancas_0_5,pessoas:b.adultos+b.criancas_6_10+b.criancas_0_5,alterada:true,status:demoRes.status==='confirmado'&&b.data!==demoRes.data?'notificado':demoRes.status});return w(Object.assign({},demoRes))}
       if(b.action==='clienteConfirmar'||b.action==='clienteCancelar'){demoRes.status=b.action==='clienteConfirmar'?'confirmado':'cancelado';return w(demoRes)}
       if(b.tipo==='alacarte'){const pg=b.adultos+b.criancas_6_10,hj=new Date(Date.now()-3*3600e3).toISOString().slice(0,10),ate=new Date(Date.now()+(b.data===hj?30*60e3:2*3600e3)-3*3600e3).toISOString().slice(0,16).replace('T',' ');
         return w({tipo:'alacarte',regras:{alterar_ate_horas:5,cancelar_ate_horas:24},texto_reserva:l.alacarte.texto,reserva:Object.assign({id:Math.random().toString(36).slice(2,8).toUpperCase(),token:'DEMO',status:'pendente'},b,{salao:l.alacarte.salao}),loja:{nome:l.nome,whatsapp:l.whatsapp},
-          sinal:{motivo:'alacarte',valor:l.alacarte.sinal*pg,por_pessoa:l.alacarte.sinal,pessoas:pg,pix_chave:'00.000.000/0001-00',pix_nome:'Dina Pizza Gastronomia',pix_ate:ate},fidelidade:{meta:5,pontos:1,faltam:4,cortesias:0,visitas:1}})}
-      return w({regras:{alterar_ate_horas:5,cancelar_ate_horas:24},aguarda_loja:b.pessoas>40,texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',reserva:Object.assign({id:Math.random().toString(36).slice(2,8).toUpperCase(),token:'DEMO',status:'pendente'},b),loja:{nome:l.nome,whatsapp:l.whatsapp},
+          sinal:{motivo:'alacarte',valor:l.alacarte.sinal*pg,por_pessoa:l.alacarte.sinal,pessoas:pg,pix_chave:'00.000.000/0001-00',pix_nome:'Dina Pizza Gastronomia',pix_ate:ate},fidelidade:{meta:5,pontos:1,faltam:4,cortesias:0,visitas:1},roleta:{pode_girar:true,itens:[{id:'boliche',curto:'15 min de boliche'},{id:'fichas',curto:'6 fichas de fliperama'},{id:'pizza_doce',curto:'Pizza doce'},{id:'borda',curto:'Borda grátis'},{id:'chope',curto:'Chope 500 ml',alcool:true},{id:'alexander',curto:'Alexander',alcool:true},{id:'pina',curto:'Piña colada',alcool:true},{id:'caipira',curto:'Caipira de morango',alcool:true}],validade_dias:30}})}
+      return w({roleta:{pode_girar:true,itens:[{id:'boliche',curto:'15 min de boliche'},{id:'fichas',curto:'6 fichas de fliperama'},{id:'pizza_doce',curto:'Pizza doce'},{id:'borda',curto:'Borda grátis'},{id:'chope',curto:'Chope 500 ml',alcool:true},{id:'alexander',curto:'Alexander',alcool:true},{id:'pina',curto:'Piña colada',alcool:true},{id:'caipira',curto:'Caipira de morango',alcool:true}],validade_dias:30},regras:{alterar_ate_horas:5,cancelar_ate_horas:24},aguarda_loja:b.pessoas>40,texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.',reserva:Object.assign({id:Math.random().toString(36).slice(2,8).toUpperCase(),token:'DEMO',status:'pendente'},b),loja:{nome:l.nome,whatsapp:l.whatsapp},
         sinal:l.sinal_valor&&((l.sinal_a_partir_de>0&&b.pessoas>=l.sinal_a_partir_de)||(l.sinal_dias||[]).includes(new Date(b.data+'T12:00').getDay()))?{motivo:'dia',valor:l.sinal_valor*(b.adultos+b.criancas_6_10),por_pessoa:l.sinal_valor,pessoas:b.adultos+b.criancas_6_10,pix_chave:'00.000.000/0001-00',pix_nome:'Dina Pizza Gastronomia'}:null,fidelidade:{meta:5,pontos:1,faltam:4,cortesias:0,visitas:1}});
     }
   };
@@ -365,6 +379,7 @@ function trocarLoja(){
   if(estado.loja){
     $('data').max=somaDias(hojeISO(),estado.loja.dias_maximo);
     $('tipoBox').hidden=!estado.loja.alacarte;
+    $('roletaBanner').hidden=!estado.loja.roleta;
     if(!estado.loja.alacarte)estado.tipo='buffet';
     textoTipo();
     if(pessoas()<minPessoas()){const q=lerPessoas('q');$('qAdu').value=Math.max(1,minPessoas()-q.criancas_6_10-q.criancas_0_5);somarPessoas('q')}
@@ -549,6 +564,7 @@ function mostrarSucesso(res){
       ${l.endereco?`<div><span>Endereço</span><b>${esc(l.endereco)}</b></div>`:''}
       <div><span>Nome</span><b>${esc(r.nome)}</b></div>
     </div>
+    ${blocoRoleta(res.roleta)}
     ${res.texto_reserva?`<div class="exclusivo">${res.tipo==='alacarte'?'🍽️':'🍕'} ${esc(res.texto_reserva)}</div>`:''}
     ${s?blocoPix(s,res.loja,r):''}
     ${s&&!s.pago&&!res.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>💛 Falta só o PIX</h3><p>Sua reserva fica <b>confirmada assim que a unidade receber o comprovante</b> da pré-reserva. Faça o PIX acima e toque em <b>Enviar comprovante no WhatsApp</b>.</p>${s.pix_ate?`<div class="prazoPix">⏰ Faça o PIX até as <b>${horaPixTxt(s.pix_ate)}</b>. Depois disso, sem o PIX, a reserva é cancelada automaticamente e o lugar fica livre.</div>`:''}</div>`:''}
@@ -565,11 +581,57 @@ function mostrarSucesso(res){
     ${res.loja.whatsapp?`<p class="duvida">Dúvidas? <a href="https://wa.me/${res.loja.whatsapp}" target="_blank" rel="noopener">Fale com a unidade</a></p>`:''}`;
   $('formCard').hidden=true;$('okCard').hidden=false;window.scrollTo({top:0,behavior:'smooth'});
   ligarCopiar(s);
+  ligarRoleta(res.roleta,r.id,r.token,res.loja.nome);
   if($('btConfirmarAgora'))$('btConfirmarAgora').onclick=async()=>{
     const b=$('btConfirmarAgora');b.disabled=true;b.textContent='Confirmando…';
     try{await apiPost({action:'clienteConfirmar',id:r.id,t:r.token});
       $('boxConfirmar').classList.add('ok');$('boxConfirmar').innerHTML='<h3>✅ Reserva confirmada!</h3><p>Te esperamos na Dina Pizza '+esc(res.loja.nome)+' 🍕</p>';}
     catch(e){b.disabled=false;b.textContent='✅ Confirmar minha reserva';erro2(e.message)}
+  };
+}
+
+/* ======== ROLETA DE BRINDES (todo mundo ganha; o sorteio é feito no servidor) ======== */
+const CORES_RODA=['#e53935','#ffd54f','#b71c1c','#ffb300'];
+function svgRoda(itens){
+  const n=itens.length,R=100,c=105,ang=360/n,rad=a=>(a-90)*Math.PI/180;
+  let h='';
+  itens.forEach((it,i)=>{
+    const a0=i*ang,a1=a0+ang,x0=c+R*Math.cos(rad(a0)),y0=c+R*Math.sin(rad(a0)),x1=c+R*Math.cos(rad(a1)),y1=c+R*Math.sin(rad(a1));
+    const cor=CORES_RODA[i%CORES_RODA.length],txt=['#ffd54f','#ffb300'].includes(cor)?'#3a1010':'#fff';
+    h+=`<path d="M${c},${c} L${x0},${y0} A${R},${R} 0 0,1 ${x1},${y1} Z" fill="${cor}" stroke="#1b1a10" stroke-width="1"/>`;
+    const am=a0+ang/2,palavras=String(it.curto).split(' ');let l1=palavras[0],l2=palavras.slice(1).join(' ');if(l1.length<4&&l2){l1=palavras.slice(0,2).join(' ');l2=palavras.slice(2).join(' ')}
+    h+=`<g transform="rotate(${am} ${c} ${c})"><text x="${c}" y="${c-R+18}" text-anchor="middle" font-size="8.5" font-weight="800" fill="${txt}" font-family="Inter,sans-serif">${esc(l1)}${it.alcool?' 🔞':''}</text>${l2?`<text x="${c}" y="${c-R+28}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${txt}" font-family="Inter,sans-serif">${esc(l2)}</text>`:''}</g>`;
+  });
+  h+=`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#ffd54f" stroke-width="5"/><circle cx="${c}" cy="${c}" r="16" fill="#1b1a10" stroke="#ffd54f" stroke-width="3"/><text x="${c}" y="${c+4}" text-anchor="middle" font-size="11" fill="#ffd54f">🍕</text>`;
+  return `<svg class="roda" id="roda" viewBox="0 0 210 210">${h}</svg>`;
+}
+function blocoRoleta(rol){
+  if(!rol||!rol.pode_girar||!(rol.itens||[]).length)return '';
+  return `<div class="roleta" id="roletaBox"><h3>🎡 Gire a roleta!</h3><div style="color:var(--muted);font-size:14px">Todo mundo ganha. O brinde vale na sua <b>próxima visita</b>.</div>
+    <div class="rodaWrap"><div class="ponteiro"></div>${svgRoda(rol.itens)}</div>
+    <button class="btn" type="button" id="btGirar">🎡 Girar a roleta</button></div>`;
+}
+function blocoBrinde(b,loja){
+  if(!b)return '';
+  const ate=b.valido_ate?brData(b.valido_ate).slice(0,5):'';
+  const msg=b.situacao==='entregue'?'Brinde já usado. Obrigado! 💛'
+    :b.situacao==='vencido'?`Este brinde venceu em ${ate}.`
+    :b.situacao==='liberado'?`<b>Liberado!</b> Vale na sua próxima visita ao salão da Dina Pizza ${esc(loja||'')} até <b>${ate}</b>. Mostre este código na chegada.`
+    :`Seu brinde é <b>liberado quando você vier nesta reserva</b> e vale na sua <b>próxima visita ao salão</b> da Dina Pizza ${esc(loja||'')}, em até ${b.validade_dias||30} dias. Mostre este código na chegada.`;
+  return `<div class="brinde" id="brindeBox"><div>🎁 Você ganhou</div><div class="ganhou">${esc(b.brinde)}</div><div class="cod">${esc(b.codigo)}</div><p>${msg}</p>
+    ${b.alcool?'<div class="alc">🔞 Bebida alcoólica: <b>somente para maiores de 18 anos, com documento de identidade</b>.</div>':''}</div>`;
+}
+function ligarRoleta(rol,id,t,loja){
+  const bt=$('btGirar');if(!bt||!rol)return;
+  bt.onclick=async()=>{
+    bt.disabled=true;bt.textContent='Girando…';
+    try{
+      const b=await apiPost({action:'roletaGirar',id,t});
+      const n=rol.itens.length,i=Math.max(0,rol.itens.findIndex(x=>x.id===b.brinde_id)),ang=360/n;
+      const alvo=360*6+(360-(i*ang+ang/2))+(Math.random()*ang*0.5-ang*0.25);
+      const roda=$('roda');roda.style.transform=`rotate(${alvo}deg)`;
+      setTimeout(()=>{const box=$('roletaBox');if(box)box.outerHTML=blocoBrinde(b,loja);const nb=$('brindeBox');if(nb)nb.scrollIntoView({behavior:'smooth',block:'center'})},4900);
+    }catch(e){bt.disabled=false;bt.textContent='🎡 Girar a roleta';erro2(e.message)}
   };
 }
 
@@ -615,6 +677,7 @@ function desenharMinhaReserva(v){
       ${L.endereco?`<div><span>Endereço</span><b>${esc(L.endereco)}</b></div>`:''}
     </div>
     ${L.texto_reserva?`<div class="exclusivo">${v.tipo==='alacarte'?'🍽️':'🍕'} ${esc(L.texto_reserva)}</div>`:''}
+    ${v.brinde?blocoBrinde(v.brinde,L.nome):ativa?blocoRoleta(v.roleta):''}
     ${v.caiu_sem_pix?`<div class="prazoPix">O PIX da pré-reserva não chegou até as <b>${horaPixTxt(v.pix_ate)}</b>, então a reserva foi cancelada automaticamente e o lugar ficou livre. Se ainda quiser vir, faça uma nova reserva.</div>`:''}
     ${ativa&&v.taxa&&!v.taxa.pago?blocoPix(v.taxa,L,v):''}
     ${ativa&&st!=='confirmado'&&v.aguarda_loja?`<div class="confirmar" style="border-color:var(--yellow)"><h3>⏳ Aguardando a unidade</h3><p>Grupos grandes são confirmados pela própria unidade. Ela vai falar com você pelo WhatsApp.</p></div>`:''}
@@ -632,6 +695,7 @@ function desenharMinhaReserva(v){
     ${!ativa?`<a class="btn" href="${location.pathname}?loja=${encodeURIComponent(L.id)}">Fazer nova reserva</a>`:''}
     ${L.whatsapp?`<p class="duvida">Precisa mudar data ou horário? <a href="https://wa.me/${L.whatsapp}" target="_blank" rel="noopener">Fale com a unidade</a></p>`:''}`;
   if(v.taxa)ligarCopiar(v.taxa);
+  if(!v.brinde&&ativa)ligarRoleta(v.roleta,minhaReserva.id,minhaReserva.t,L.nome);
   const c=$('btConf');if(c)c.onclick=()=>decidir('clienteConfirmar',c,'Confirmando…');
   const al=$('btAlt');if(al)al.onclick=()=>abrirAlterar(v);
   const x=$('btCanc');if(x)x.onclick=()=>{let ok=true;try{ok=window.confirm('Cancelar a sua reserva? A mesa fica livre para outra pessoa.')}catch(e){}if(ok)decidir('clienteCancelar',x,'Cancelando…')};
