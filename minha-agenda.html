@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<!-- Minha Agenda (Robson) — reuniões e painel de todos os projetos (28/11/2026).
+     Servidor PRÓPRIO: Apps Script "Agenda Robson" (dina-pizza-backend/projetos/agenda/apps-script/Agenda.gs).
+     Senha = a do Admin. ?demo=1 mostra com dados de exemplo, sem servidor e sem gravar nada. -->
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Minha Agenda · Dina Pizza</title>
+<meta name="theme-color" content="#0B0D12">
+<link rel="stylesheet" href="dina-tema.css?v=2">
+<link rel="stylesheet" href="dina-painel.css?v=2">
+<script src="dina-tema.js?v=1"></script>
+<link rel="icon" href="logo.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--d-bg);color:var(--d-text);font-family:Inter,Arial,sans-serif;min-height:100vh}
+header{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4vw;background:var(--d-surface);border-bottom:1px solid var(--d-line)}
+header .marca{display:flex;align-items:center;gap:10px;font-weight:800}
+header img{height:34px}
+header a{color:var(--d-gold);font-weight:700;font-size:.8rem;cursor:pointer;text-decoration:none}
+main{padding:14px 4vw 90px;max-width:820px;margin:0 auto}
+h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--d-muted);margin:22px 0 8px;display:flex;justify-content:space-between;align-items:center}
+h2 b{color:var(--d-text)}
+.dia{font-size:1.35rem;font-weight:800}
+.muted{color:var(--d-muted);font-size:.82rem;line-height:1.45}
+.card{background:var(--d-card);border:1px solid var(--d-line);border-radius:14px;padding:13px 14px;margin-bottom:10px}
+.reu{display:flex;gap:12px;align-items:flex-start}
+.reu .h{font-weight:800;min-width:52px;font-size:1.05rem}
+.reu .a{font-weight:700}
+.reu.feita{opacity:.5}.reu.feita .a{text-decoration:line-through}
+.acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn{border:none;border-radius:11px;padding:11px 16px;font-weight:800;font-size:.92rem;cursor:pointer;background:var(--d-red);color:#fff;font-family:inherit}
+.btn.sec{background:var(--d-card-2);color:var(--d-text);border:1px solid var(--d-line)}
+.btn.peq{padding:6px 10px;font-size:.76rem;border-radius:9px}
+.btn.w{width:100%}
+.barra{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 4vw calc(10px + env(safe-area-inset-bottom));background:var(--d-surface);border-top:1px solid var(--d-line);z-index:40}
+.barra .btn{flex:1}
+.prj .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.prj .nome{font-weight:800;font-size:1rem}
+.tag{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:6px;background:var(--d-card-2);color:var(--d-muted);margin-left:4px;vertical-align:middle}
+.tag.ecommerce{color:var(--d-blue)}.tag.jtclan{color:var(--d-gold)}
+.alerta{color:var(--d-t-err);font-weight:800;font-size:.8rem}
+.ok{color:var(--d-t-ok)}
+.linha{font-size:.86rem;margin-top:6px;line-height:1.4}
+.linha b{color:var(--d-muted);font-weight:700}
+.prog{height:6px;background:var(--d-card-2);border-radius:4px;margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--d-green)}
+.vaga{border-style:dashed;text-align:center;color:var(--d-muted);font-weight:700}
+.compacto .linha,.compacto .prog{display:none}
+details summary{cursor:pointer;color:var(--d-muted);font-size:.78rem;margin-top:6px}
+.fundo{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:100}
+.fundo.on{display:flex}
+.modal{background:var(--d-surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 4vw 26px;max-height:92vh;overflow:auto}
+.modal h3{font-size:1.1rem;margin-bottom:6px}
+label{display:block;font-size:.72rem;font-weight:800;color:var(--d-muted);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 4px}
+input,select,textarea{width:100%;background:var(--d-card);border:1px solid var(--d-line);color:var(--d-text);border-radius:10px;padding:11px;font-size:1rem;font-family:inherit}
+textarea{min-height:70px;resize:vertical}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opcoes{display:flex;gap:6px;flex-wrap:wrap}
+.opcoes button{flex:1;min-width:90px}
+.modal .opcoes .btn.sec.on{background:var(--d-red)!important;color:#fff!important;border-color:var(--d-red)!important}
+.msg{margin-top:10px;font-weight:700;font-size:.88rem;min-height:1.2em}
+.msg.err{color:var(--d-t-err)}
+.faixa{background:var(--d-red-soft);border:1px solid var(--d-red);color:var(--d-text);border-radius:12px;padding:10px 12px;font-size:.84rem;margin-bottom:10px}
+.login{max-width:380px;margin:50px auto}
+.vazio{color:var(--d-muted);font-size:.86rem;padding:4px 2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><img src="logo.png" alt="Dina Pizza"><span>Minha Agenda</span></div>
+  <a id="sair" style="display:none" onclick="sair()">Sair</a>
+</header>
+<main id="app"><div class="muted" style="margin-top:40px;text-align:center">Carregando…</div></main>
+<div class="barra" id="barra" style="display:none">
+  <button class="btn" onclick="abrirReuniao()">+ Reunião</button>
+  <button class="btn sec" onclick="abrirIdeia()">+ Ideia / projeto</button>
+</div>
+<div class="fundo" id="fundo" onclick="if(event.target===this)fechar()"><div class="modal" id="modal"></div></div>
+
+<script>
+const AGENDA_URL_PADRAO = ''; // URL do Apps Script "Agenda Robson" (preencher depois de publicar)
+const DEMO = /[?&]demo=1/.test(location.search);
+const LOJAS = ['Sítio Cercado','Isaac','Expressa','Água Verde','Uberaba','Capão Raso','Fazenda Rio Grande','Araucária','Campo Largo','Colombo','São José dos Pinhais','Central / escritório'];
+const GRUPOS = {dina:'Dina Pizza', ecommerce:'E-commerce', jtclan:'JTclan', outros:'Outros'};
+let E = null, CH = '', URL_ = '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return String(h);}
+function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e) { return null; } }
+const DIAS = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+function dt(iso){ const p = iso.split('-').map(Number); return new Date(p[0], p[1]-1, p[2]); }
+function diaBR(iso, curto){ const d = dt(iso); return (curto ? DIAS[d.getDay()].slice(0,3) : DIAS[d.getDay()]) + ', ' + iso.slice(8,10) + '/' + iso.slice(5,7); }
+function somaDias(iso, n){ const d = dt(iso); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+// ── servidor ──
+async function chamar(acao, dados, metodo){
+  if (DEMO) return demo(acao, dados || {});
+  if (metodo === 'POST') {
+    const r = await fetch(URL_, {method:'POST', body: JSON.stringify(Object.assign({action:acao, chave:CH}, dados||{}))});
+    return r.json();
+  }
+  const q = new URLSearchParams(Object.assign({action:acao, chave:CH, _:Date.now()}, dados||{}));
+  const r = await fetch(URL_ + '?' + q); return r.json();
+}
+async function carregar(fresco){
+  try {
+    const j = await chamar('agdEstado', fresco ? {fresco:'1'} : {});
+    if (!j.ok) { if (j.erro === 'senha') return telaLogin('Senha errada.'); throw new Error(j.erro); }
+    E = j; render();
+  } catch(e) { $('app').innerHTML = '<div class="faixa">Não consegui falar com o servidor: ' + esc(e.message) + '</div><button class="btn sec" onclick="carregar()">Tentar de novo</button>'; }
+}
+async function gravar(acao, dados, depois){
+  const j = await chamar(acao, dados, 'POST');
+  if (!j.ok) { const m = document.querySelector('.modal .msg'); if (m) { m.textContent = j.erro || 'Não salvou.'; m.className = 'msg err'; } else alert(j.erro || 'Não salvou.'); return false; }
+  fechar(); if (depois) depois(); await carregar(); return true;
+}
+
+// ── entrada ──
+function telaLogin(msg){
+  $('barra').style.display = 'none'; $('sair').style.display = 'none';
+  const precisaUrl = !AGENDA_URL_PADRAO && !ls('agd_url');
+  $('app').innerHTML = '<div class="login card"><div class="dia" style="margin-bottom:6px">Minha Agenda</div><div class="muted">Entre com a senha do Admin.</div>' +
+    (precisaUrl ? '<label>Endereço do servidor (só na 1ª vez)</label><input id="lUrl" placeholder="https://script.google.com/macros/s/…/exec">' : '') +
+    '<label>Senha</label><input id="lSenha" type="password" onkeydown="if(event.key===\'Enter\')entrar()">' +
+    '<button class="btn w" style="margin-top:14px" onclick="entrar()">Entrar</button><div class="msg err">' + esc(msg||'') + '</div>' +
+    '<div class="muted" style="margin-top:10px"><a href="?demo=1" style="color:var(--d-gold)">Ver com dados de exemplo</a></div></div>';
+}
+function entrar(){
+  const u = $('lUrl'); if (u) { if (!/^https:\/\/script\.google\.com\//.test(u.value.trim())) return telaLogin('Cole o endereço do Apps Script.'); ls('agd_url', u.value.trim()); }
+  const s = $('lSenha').value; if (!s) return;
+  CH = hash(s); ls('agd_chave', CH); iniciar();
+}
+function sair(){ ls('agd_chave', null); CH = ''; telaLogin(); }
+function iniciar(){
+  URL_ = AGENDA_URL_PADRAO || ls('agd_url') || '';
+  CH = ls('agd_chave') || (ls('dina_adm_hash') || '');
+  if (!DEMO && (!CH || !URL_)) return telaLogin();
+  $('sair').style.display = DEMO ? 'none' : ''; $('barra').style.display = 'flex';
+  carregar();
+}
+
+// ── tela ──
+function render(){
+  const hoje = E.hoje, pr = s => E.projetos.filter(p => p.situacao === s);
+  const ativos = pr('ativo'), fila = pr('fila'), entrada = pr('entrada'), oper = pr('operacao'), concl = pr('concluido');
+  const reuHoje = E.reunioes.filter(r => r.data === hoje), prox = E.reunioes.filter(r => r.data > hoje && r.data <= somaDias(hoje, 14));
+  const ontem = E.reunioes.filter(r => r.data < hoje && r.situacao === 'ativa');
+  let h = '';
+  if (DEMO) h += '<div class="faixa">Modo exemplo: dados de mentira, nada é gravado.</div>';
+  h += '<div class="dia">Hoje · ' + diaBR(hoje) + '</div>';
+  h += '<h2>Reuniões de hoje <b>' + reuHoje.length + '</b></h2>';
+  h += reuHoje.length ? reuHoje.map(reuCard).join('') : '<div class="vazio">Nenhuma reunião hoje.</div>';
+  if (ontem.length) h += '<h2>Ficou de ontem</h2>' + ontem.map(reuCard).join('');
+  if (prox.length) {
+    h += '<h2>Próximos dias</h2>';
+    let ult = '';
+    prox.forEach(r => { if (r.data !== ult) { h += '<div class="muted" style="margin:10px 0 6px;font-weight:800">' + diaBR(r.data) + '</div>'; ult = r.data; } h += reuCard(r); });
+  }
+  h += '<h2>Em andamento <b>' + ativos.length + ' de ' + E.limite + '</b></h2>';
+  h += ativos.map(p => prjCard(p)).join('');
+  for (let i = ativos.length; i < E.limite; i++) h += '<div class="card vaga">Vaga livre' + (fila[0] ? ' · próximo da fila: ' + esc(fila[0].nome) + ' <button class="btn peq" onclick="mover(\'' + fila[0].id + '\',\'ativo\')">Puxar</button>' : '') + '</div>';
+  h += '<h2>Fila <b>' + fila.length + '</b></h2>' + (fila.length ? fila.map((p, i) => prjCard(p, {fila:true, primeiro:i===0, ultimo:i===fila.length-1})).join('') : '<div class="vazio">Fila vazia.</div>');
+  h += '<h2>Entrada · ideias para decidir <b>' + entrada.length + '</b></h2>' + (entrada.length ? entrada.map(p => prjCard(p, {entrada:true})).join('') : '<div class="vazio">Nenhuma ideia esperando.</div>');
+  h += '<h2>Em operação <b>' + oper.length + '</b></h2>' + oper.map(p => prjCard(p, {compacto:true})).join('');
+  if (concl.length) h += '<details><summary>Concluídos (' + concl.length + ')</summary>' + concl.map(p => prjCard(p, {compacto:true})).join('') + '</details>';
+  h += '<div class="muted" style="margin-top:22px">' + (E.github ? 'Andamento lido do repositório dos projetos.' : 'Andamento do repositório ainda não ligado (falta a chave do GitHub).') +
+    (E.githubErro ? ' <span class="alerta">' + esc(E.githubErro) + '</span>' : '') + ' <a style="color:var(--d-gold);cursor:pointer" onclick="carregar(true)">Atualizar agora</a></div>';
+  $('app').innerHTML = h;
+}
+function reuCard(r){
+  const onde = r.onde === 'online' ? '💻 Online' : r.onde === 'loja' ? '📍 ' + (r.local || 'Loja') : (r.local ? '📍 ' + r.local : '');
+  const link = r.onde === 'online' && /^https?:/.test(r.local) ? ' · <a href="' + esc(r.local) + '" target="_blank" style="color:var(--d-gold)">entrar</a>' : '';
+  return '<div class="card reu' + (r.situacao === 'feita' ? ' feita' : '') + '"><div class="h">' + esc(r.hora || 'Dia') + '</div><div style="flex:1">' +
+    '<div class="a">' + esc(r.assunto) + '</div><div class="muted">' + (r.com ? 'Com ' + esc(r.com) + ' · ' : '') + esc(onde.replace(/^💻 Online$/, '💻 Online')) + link + '</div>' +
+    (r.obs ? '<div class="muted">' + esc(r.obs) + '</div>' : '') +
+    '<div class="acoes">' + (r.situacao === 'ativa' ? '<button class="btn peq sec" onclick="reuSit(\'' + r.id + '\',\'feita\')">✓ Feita</button>' : '<button class="btn peq sec" onclick="reuSit(\'' + r.id + '\',\'ativa\')">Desfazer</button>') +
+    '<button class="btn peq sec" onclick="abrirReuniao(\'' + r.id + '\')">Editar</button><button class="btn peq sec" onclick="if(confirm(\'Cancelar esta reunião?\'))reuSit(\'' + r.id + '\',\'cancelada\')">Cancelar</button></div></div></div>';
+}
+function prjCard(p, o){
+  o = o || {};
+  const sinal = p.sinal === 'vermelho' ? '🔴 ' : p.sinal === 'amarelo' ? '🟡 ' : p.sinal === 'verde' ? '🟢 ' : '';
+  let h = '<div class="card prj' + (o.compacto ? ' compacto' : '') + '"><div class="top"><div><span class="nome">' + sinal + esc(p.nome) + '</span>' +
+    (p.grupo !== 'dina' ? '<span class="tag ' + esc(p.grupo) + '">' + esc(GRUPOS[p.grupo] || p.grupo) + '</span>' : '') + '</div>' +
+    (p.parado ? '<span class="alerta">⚠️ parado há ' + p.diasParado + ' dias</span>' : (p.mexidoEm && !o.compacto ? '<span class="muted">mexido ' + (p.diasParado === 0 ? 'hoje' : 'há ' + p.diasParado + ' dia' + (p.diasParado > 1 ? 's' : '')) + '</span>' : '')) + '</div>';
+  if (p.andamento != null) h += '<div class="prog"><i style="width:' + Math.max(0, Math.min(100, p.andamento)) + '%"></i></div>';
+  if (p.proximo) h += '<div class="linha"><b>Próximo passo:</b> ' + esc(p.proximo) + '</div>';
+  if (p.falta) h += '<div class="linha"><b>Falta:</b> ' + esc(p.falta) + '</div>';
+  if (p.dependeDe) h += '<div class="linha"><b>Depende de:</b> ' + esc(p.dependeDe) + '</div>';
+  if (p.notas && !o.compacto) h += '<div class="linha"><b>Notas:</b> ' + esc(p.notas) + '</div>';
+  if (p.mapa && !o.compacto) h += '<details><summary>Como está no mapa dos projetos</summary><div class="muted" style="margin-top:4px">' + esc(p.mapa) + '</div></details>';
+  h += '<div class="acoes"><button class="btn peq sec" onclick="abrirProjeto(\'' + p.id + '\')">Editar</button>';
+  if (o.fila) h += (o.primeiro ? '' : '<button class="btn peq sec" onclick="subir(\'' + p.id + '\',\'cima\')">↑</button>') + (o.ultimo ? '' : '<button class="btn peq sec" onclick="subir(\'' + p.id + '\',\'baixo\')">↓</button>') +
+    '<button class="btn peq" onclick="mover(\'' + p.id + '\',\'ativo\')">Começar</button>';
+  if (o.entrada) h += '<button class="btn peq sec" onclick="mover(\'' + p.id + '\',\'fila\')">Para a fila</button><button class="btn peq" onclick="mover(\'' + p.id + '\',\'ativo\')">Começar já</button>' +
+    '<button class="btn peq sec" onclick="if(confirm(\'Descartar esta ideia?\'))mover(\'' + p.id + '\',\'descartado\')">Descartar</button>';
+  if (p.situacao === 'ativo') h += '<button class="btn peq sec" onclick="mover(\'' + p.id + '\',\'fila\')">Pausar</button><button class="btn peq sec" onclick="if(confirm(\'Terminou? Ele vai para Em operação e abre a vaga.\'))mover(\'' + p.id + '\',\'operacao\')">Terminou</button>';
+  return h + '</div></div>';
+}
+
+// ── ações ──
+function reuSit(id, s){ gravar('agdReuniaoSituacao', {id, situacao:s}); }
+function mover(id, s){ gravar('agdProjetoSalvar', {id, situacao:s}); }
+function subir(id, d){ gravar('agdProjetoMover', {id, direcao:d}); }
+function fechar(){ $('fundo').classList.remove('on'); }
+function abrir(html){ $('modal').innerHTML = html; $('fundo').classList.add('on'); }
+let ondeSel = 'online';
+function abrirReuniao(id){
+  const r = id ? E.reunioes.find(x => x.id === id) : {data:E.hoje, hora:'', assunto:'', com:'', onde:'online', local:'', obs:''};
+  ondeSel = r.onde || 'online';
+  abrir('<h3>' + (id ? 'Editar reunião' : 'Nova reunião') + '</h3><div class="muted">O robô te lembra 30 minutos antes, no WhatsApp.</div>' +
+    '<div class="duas"><div><label>Dia</label><input id="fData" type="date" value="' + esc(r.data) + '"></div><div><label>Hora</label><input id="fHora" type="time" value="' + esc(r.hora) + '"></div></div>' +
+    '<label>Assunto</label><input id="fAss" maxlength="120" value="' + esc(r.assunto) + '" placeholder="Ex.: Fotos das lojas para o site">' +
+    '<label>Com quem</label><input id="fCom" maxlength="120" value="' + esc(r.com) + '" placeholder="Ex.: Ulisses">' +
+    '<label>Onde</label><div class="opcoes"><button class="btn sec" data-o="online" onclick="escolherOnde(\'online\')">💻 Online</button><button class="btn sec" data-o="loja" onclick="escolherOnde(\'loja\')">📍 Na Dina</button><button class="btn sec" data-o="outro" onclick="escolherOnde(\'outro\')">Outro lugar</button></div>' +
+    '<div id="fLocalBox"></div><label>Observação (opcional)</label><textarea id="fObs" maxlength="300">' + esc(r.obs) + '</textarea>' +
+    '<button class="btn w" style="margin-top:14px" onclick="salvarReuniao(\'' + (id || '') + '\')">Salvar</button><button class="btn sec w" style="margin-top:8px" onclick="fechar()">Voltar</button><div class="msg"></div>');
+  escolherOnde(ondeSel, r.local);
+}
+function escolherOnde(o, valor){
+  const atual = $('fLocal') ? $('fLocal').value : '';
+  ondeSel = o; document.querySelectorAll('[data-o]').forEach(b => b.classList.toggle('on', b.dataset.o === o));
+  const v = valor != null ? valor : (o === 'loja' && LOJAS.indexOf(atual) < 0 ? '' : atual);
+  $('fLocalBox').innerHTML = o === 'loja' ? '<label>Qual unidade</label><select id="fLocal">' + LOJAS.map(l => '<option' + (l === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'
+    : o === 'online' ? '<label>Link (opcional)</label><input id="fLocal" value="' + esc(v) + '" placeholder="Cole o link do Meet, Zoom ou WhatsApp">'
+    : '<label>Onde</label><input id="fLocal" value="' + esc(v) + '" placeholder="Ex.: escritório do contador">';
+}
+function salvarReuniao(id){
+  gravar('agdReuniaoSalvar', {id, data:$('fData').value, hora:$('fHora').value, assunto:$('fAss').value, com:$('fCom').value, onde:ondeSel, local:$('fLocal').value, obs:$('fObs').value});
+}
+function abrirIdeia(){
+  abrir('<h3>Nova ideia ou projeto</h3><div class="muted">Entra na Entrada. Na revisão de segunda ou quinta você decide se vai para a fila ou começa já.</div>' +
+    '<label>Nome</label><input id="fNome" maxlength="80" placeholder="Ex.: Checklist da cozinha central">' +
+    '<label>De qual negócio</label><select id="fGrupo">' + Object.keys(GRUPOS).map(g => '<option value="' + g + '">' + GRUPOS[g] + '</option>').join('') + '</select>' +
+    '<label>O que é (opcional)</label><textarea id="fNotas" maxlength="500"></textarea>' +
+    '<button class="btn w" style="margin-top:14px" onclick="gravar(\'agdIdeia\',{nome:$(\'fNome\').value,grupo:$(\'fGrupo\').value,notas:$(\'fNotas\').value})">Salvar</button><button class="btn sec w" style="margin-top:8px" onclick="fechar()">Voltar</button><div class="msg"></div>');
+}
+function abrirProjeto(id){
+  const p = E.projetos.find(x => x.id === id);
+  abrir('<h3>' + esc(p.nome) + '</h3>' + (p.doRepositorio ? '<div class="muted">Próximo passo, falta e depende de vêm do repositório (o chat do projeto atualiza). O que você escrever aqui vale quando o repositório não tiver.</div>' : '') +
+    '<label>Nome</label><input id="fNome" maxlength="80" value="' + esc(p.nome) + '">' +
+    '<label>Próximo passo</label><input id="fProx" maxlength="300" value="' + esc(p.proximo) + '">' +
+    '<label>O que falta</label><textarea id="fFalta" maxlength="500">' + esc(p.falta) + '</textarea>' +
+    '<label>Depende de quem</label><input id="fDep" maxlength="80" value="' + esc(p.dependeDe) + '" placeholder="Ex.: Lia, Ulisses, Jean, Robson">' +
+    '<div class="duas"><div><label>Negócio</label><select id="fGrupo">' + Object.keys(GRUPOS).map(g => '<option value="' + g + '"' + (g === p.grupo ? ' selected' : '') + '>' + GRUPOS[g] + '</option>').join('') + '</select></div>' +
+    '<div><label>Situação</label><select id="fSit">' + [['ativo','Em andamento'],['fila','Fila'],['entrada','Entrada'],['operacao','Em operação'],['concluido','Concluído']].map(s => '<option value="' + s[0] + '"' + (s[0] === p.situacao ? ' selected' : '') + '>' + s[1] + '</option>').join('') + '</select></div></div>' +
+    '<label>Notas</label><textarea id="fNotas" maxlength="500">' + esc(p.notas) + '</textarea>' +
+    '<button class="btn w" style="margin-top:14px" onclick="salvarProjeto(\'' + id + '\')">Salvar</button><button class="btn sec w" style="margin-top:8px" onclick="fechar()">Voltar</button><div class="msg"></div>');
+}
+function salvarProjeto(id){
+  gravar('agdProjetoSalvar', {id, nome:$('fNome').value, proximo:$('fProx').value, falta:$('fFalta').value, dependeDe:$('fDep').value, grupo:$('fGrupo').value, situacao:$('fSit').value, notas:$('fNotas').value});
+}
+
+// ── modo exemplo (?demo=1): mesma regra do servidor, só na memória ──
+let D = null;
+function demo(acao, d){
+  if (!D) {
+    const h = new Date(), iso = x => x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+    const hoje = iso(h), am = somaDias(hoje, 1), dep = somaDias(hoje, 3);
+    D = {ok:true, hoje, limite:5, github:true, reunioes:[
+      {id:'r1', data:hoje, hora:'10:00', assunto:'Venda da ferramenta de reservas', com:'', onde:'online', local:'', obs:'', situacao:'ativa'},
+      {id:'r2', data:hoje, hora:'15:30', assunto:'Fotos das lojas para o site', com:'Ulisses', onde:'online', local:'https://meet.google.com/', obs:'', situacao:'ativa'},
+      {id:'r3', data:am, hora:'09:00', assunto:'Reunião gerencial', com:'Gerentes', onde:'loja', local:'Sítio Cercado', obs:'', situacao:'ativa'},
+      {id:'r4', data:dep, hora:'14:00', assunto:'Checklist do escritório', com:'Lia', onde:'loja', local:'Central / escritório', obs:'Trazer a lista das pendências do escritório', situacao:'ativa'}],
+      projetos:[
+      {id:'p1', nome:'E-commerce', grupo:'ecommerce', situacao:'ativo', ordem:1, proximo:'Dar consistência à operação e ao painel diário', falta:'', dependeDe:'', mexidoEm:hoje, diasParado:0},
+      {id:'p2', nome:'SEO das páginas das unidades', grupo:'dina', situacao:'ativo', ordem:2, proximo:'Acelerar com o Ulisses: conteúdo e fotos das lojas', falta:'', dependeDe:'Ulisses', mapa:'Em construção. Modelo da página do Sítio Cercado aprovado…', mexidoEm:somaDias(hoje,-8), diasParado:8, parado:true},
+      {id:'p3', nome:'Central de Apoio (painel do Sidinei)', grupo:'dina', situacao:'ativo', ordem:3, proximo:'Fases 2 e 3', falta:'', dependeDe:'', andamento:40, sinal:'verde', doRepositorio:true, mexidoEm:somaDias(hoje,-2), diasParado:2},
+      {id:'p4', nome:'Checklists que faltam', grupo:'dina', situacao:'ativo', ordem:4, proximo:'Receber as informações da Lia (checklist do escritório)', falta:'1) Escritório da Lia · 2) RH · 3) Call center · 4) Cozinha central · 5) Placar do call center', dependeDe:'Lia', mexidoEm:hoje, diasParado:0},
+      {id:'p5', nome:'Engenharia de cardápio', grupo:'dina', situacao:'fila', ordem:1, proximo:'Sua decisão no corte de produtos', dependeDe:'Robson'},
+      {id:'p6', nome:'Painel da Diretoria (Fase 3: clientes)', grupo:'dina', situacao:'fila', ordem:2},
+      {id:'p7', nome:'JTclan Sistemas', grupo:'jtclan', situacao:'fila', ordem:3, dependeDe:'Jean'},
+      {id:'p8', nome:'Marketing de influência', grupo:'dina', situacao:'fila', ordem:4, falta:'Ticket, margem, meta de custo por cliente, verba e responsável'},
+      {id:'p9', nome:'Placar e gestão das lojas', grupo:'dina', situacao:'operacao', ordem:1},
+      {id:'p10', nome:'Recebimento de mercadorias', grupo:'dina', situacao:'operacao', ordem:2},
+      {id:'p11', nome:'Sistema de Reservas', grupo:'dina', situacao:'operacao', ordem:3, proximo:'Lançamento nas lojas ~10/01/2027'},
+      {id:'p12', nome:'Fechamento mensal das lojas', grupo:'dina', situacao:'operacao', ordem:4},
+      {id:'p13', nome:'Power BI', grupo:'dina', situacao:'entrada', ordem:1},
+      {id:'p14', nome:'Conciliação bancária', grupo:'dina', situacao:'entrada', ordem:2},
+      {id:'p15', nome:'Etiquetas da cozinha central', grupo:'dina', situacao:'entrada', ordem:3},
+      {id:'p16', nome:'Programa de fidelidade', grupo:'dina', situacao:'entrada', ordem:4}]};
+  }
+  const P = D.projetos;
+  if (acao === 'agdEstado') { D.reunioes.sort((a,b) => (a.data+(a.hora||'00:00')).localeCompare(b.data+(b.hora||'00:00'))); P.sort((a,b) => a.ordem-b.ordem); return JSON.parse(JSON.stringify(D)); }
+  if (acao === 'agdReuniaoSalvar') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data||'')) return {ok:false, erro:'Escolha o dia.'};
+    if (String(d.assunto||'').trim().length < 3) return {ok:false, erro:'Escreva o assunto da reunião.'};
+    const r = d.id ? D.reunioes.find(x => x.id === d.id) : null, n = {id: r ? r.id : 'r'+Date.now(), data:d.data, hora:d.hora, assunto:d.assunto.trim(), com:d.com, onde:d.onde, local:d.local, obs:d.obs, situacao:'ativa'};
+    if (r) Object.assign(r, n); else D.reunioes.push(n); return {ok:true};
+  }
+  if (acao === 'agdReuniaoSituacao') { const r = D.reunioes.find(x => x.id === d.id); if (d.situacao === 'cancelada') D.reunioes.splice(D.reunioes.indexOf(r),1); else r.situacao = d.situacao; return {ok:true}; }
+  if (acao === 'agdIdeia') d = Object.assign({}, d, {situacao:'entrada'});
+  if (acao === 'agdIdeia' || acao === 'agdProjetoSalvar') {
+    let p = d.id ? P.find(x => x.id === d.id) : null;
+    if (!p && String(d.nome||'').trim().length < 3) return {ok:false, erro:'Escreva o nome do projeto.'};
+    const sit = d.situacao || (p ? p.situacao : 'entrada');
+    if (sit === 'ativo' && (!p || p.situacao !== 'ativo') && P.filter(x => x.situacao === 'ativo').length >= 5) return {ok:false, erro:'Já tem 5 projetos em andamento. Mande um para a fila ou conclua antes.'};
+    if (sit === 'descartado') { P.splice(P.indexOf(p),1); return {ok:true}; }
+    if (!p) { p = {id:'p'+Date.now(), grupo:'dina'}; P.push(p); }
+    const mudou = p.situacao !== sit;
+    ['nome','proximo','falta','dependeDe','notas','grupo'].forEach(k => { if (d[k] != null) p[k] = d[k]; });
+    p.situacao = sit; if (mudou) p.ordem = P.filter(x => x.situacao === sit).length + 1; p.mexidoEm = D.hoje; p.diasParado = 0; p.parado = false;
+    return {ok:true};
+  }
+  if (acao === 'agdProjetoMover') {
+    const p = P.find(x => x.id === d.id), m = P.filter(x => x.situacao === p.situacao).sort((a,b) => a.ordem-b.ordem), i = m.indexOf(p), j = d.direcao === 'cima' ? i-1 : i+1;
+    if (j >= 0 && j < m.length) { const t = m[i]; m[i] = m[j]; m[j] = t; m.forEach((x,k) => x.ordem = k+1); } return {ok:true};
+  }
+  return {ok:false, erro:'?'};
+}
+iniciar();
+</script>
+</body>
+</html>
