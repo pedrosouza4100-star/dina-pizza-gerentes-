@@ -462,7 +462,7 @@ header .esp{flex:1}
       <div class="desBox"><h3>🎉 Ocasião da visita</h3><div id="dsOcasiao"></div></div>
       <div class="desBox"><h3>👥 Tamanho dos grupos</h3><div id="dsTamanho"></div></div>
       <div class="desBox"><h3>🕖 Horários</h3><div id="dsHoras"></div></div>
-      <div class="desBox"><h3>📲 De onde vieram as reservas</h3><div id="dsOrigem"></div><div id="dsCampanhas"></div><div class="dica" id="dsAntec" style="margin-top:10px"></div></div>
+      <div class="desBox"><h3>📲 De onde vieram as reservas</h3><div id="dsOrigem"></div><div id="dsCampanhas"></div><div class="dica" id="dsAntec" style="margin-top:10px"></div><div id="dsTroca" style="margin-top:12px"></div></div>
     </div>
     <div class="desGrid">
       <div class="desBox"><h3>🎂 Grupos grandes chegando (7 dias) <span class="dica" id="dsGrN"></span></h3><div class="dica" style="margin:-6px 0 8px">Ligue antes: bolo, decoração, cadeirinha, mesa pronta.</div><div class="lst" id="dsGrupos"></div></div>
@@ -474,7 +474,7 @@ header .esp{flex:1}
   <!-- FIDELIDADE -->
   <div class="wrap hidden" id="telaFidelidade">
     <div class="topoFila">
-      <div><h2>Fidelidade Dina Pizza</h2><p style="margin:0;color:var(--muted)">A cada visita com reserva (marcada como <b>Chegou</b>) o cliente ganha 1 selo. Com <span id="fdMeta">5</span> selos, o próximo buffet é por nossa conta.</p></div>
+      <div><h2>Fidelidade Dina Pizza</h2><p style="margin:0;color:var(--muted)">A cada visita com reserva (marcada como <b>Chegou</b>) o cliente ganha 1 selo. Com <span id="fdMeta">5</span> selos, na visita seguinte <b>1 buffet (o do cliente)</b> é por nossa conta; quem vier junto paga normalmente.</p></div>
       <div class="acoesF">
         <div class="grp"><label>Mostrar</label><select class="campo" id="fdFiltro"><option value="todos">Todos os participantes</option><option value="1">Falta 1 selo</option><option value="2">Faltam 2 selos</option><option value="ct">Com cortesia para usar</option></select></div>
         <div class="grp" id="fdLojaGrp"><label>Unidade</label><select class="campo" id="fdLoja"></select></div>
@@ -692,7 +692,7 @@ async function api(action,extra){
 /* ======== DEMONSTRAÇÃO ======== */
 const Demo=(()=>{
   const H='18:30;19:00;19:30;20:00;20:30;21:00'.split(';');
-  const mk=(id,nome,sal)=>({id,nome,ativo:true,whatsapp:'',saloes:sal.map(([n,l])=>({nome:n,lugares:l})),horarios:H.slice(),dias_fechados:[],min_pessoas:4,max_pessoas:40,antecedencia_horas:2,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,pix_chave:'',pix_nome:'Dina Pizza Gastronomia',senha_gerente:'1234',senha_assistente:'',link_avaliacao:'',fila_ativa:true,endereco:'',tolerancia_min:15,sinal_dias:id==='sitio'?[6]:[],sinal_datas:[],texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.'});
+  const mk=(id,nome,sal)=>({id,nome,ativo:true,whatsapp:'',saloes:sal.map(([n,l])=>({nome:n,lugares:l})),horarios:H.slice(),dias_fechados:[],min_pessoas:2,max_pessoas:40,antecedencia_horas:2,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,pix_chave:'',pix_nome:'Dina Pizza Gastronomia',senha_gerente:'1234',senha_assistente:'',link_avaliacao:'',fila_ativa:true,endereco:'',tolerancia_min:15,sinal_dias:id==='sitio'?[6]:[],sinal_datas:[],texto_reserva:'As reservas são exclusivas para o Buffet de Pizzas e Acompanhamentos da Dina Pizza.'});
   let lojas=[mk('sitio','Sítio Cercado',[['Salão com Espaço Kids',140],['Salão Entrada da Loja',50],['Salão Música ao Vivo',100]]),mk('sao-jose','São José dos Pinhais',[['Salão Principal',100]]),
     mk('fazenda','Fazenda Rio Grande',[['Salão Principal',60],['Área Kids',40]]),mk('colombo','Colombo',[['Salão Principal',40],['Salão Superior',110]]),
     mk('campo-largo','Campo Largo',[['Salão Principal',80],['Salão Espaço Kids',100]]),mk('agua-verde','Água Verde',[['Salão Principal',50]]),
@@ -706,6 +706,7 @@ const Demo=(()=>{
     telefone:'554199'+String(1000000+i*73127).slice(0,7),aniversario:aniv[i],pessoas:[16,30,11,15,8,6,22,10,4,12][i],data:somaDias(hoje,[0,0,1,1,2,3,3,5,0,6][i]),
     hora:l.horarios[(i*2)%l.horarios.length],salao:l.saloes[i%l.saloes.length].nome,mesa:i===3?'12':'',status:['pendente','notificado','pendente','confirmado','confirmado','pendente','notificado','cancelado','chegou','pendente'][i],
     valor_pago:i===3?150:i===4?100:'',forma_pagamento:i===3||i===4?'PIX':'',observacoes:i===1?'Será meu aniversário':'',origem:i%3?'site':'loja',cortesia_usada:'',token:'DEMO',atualizado_por:i===3?'cliente':'',lembrete_enviado:i===0||i===1?'2026-11-01 09:02':'',avaliacao_enviada:''}});
+  res[0].sugestao='alacarte>buffet';
   Object.assign(res[8],{tipo:'alacarte',salao:'Salão em cima do boliche',status:'pendente',valor_pago:'',pix_ate:hoje+' 21:30'});
   const fid={};res.forEach((r,i)=>{fid[r.telefone]={pontos:[2,4,0,1,3,0,4,1,0,2][i],cortesias:i===3?1:0,visitas:[2,9,0,6,3,0,4,1,5,2][i],usadas:i===1?1:0}});
   const fidDe=t=>{const f=fid[t]||{pontos:0,cortesias:0,visitas:0};return{meta:5,pontos:f.pontos,faltam:5-f.pontos,cortesias:f.cortesias,visitas:f.visitas}};
@@ -758,7 +759,7 @@ if(b.action==='fidelidadePainel'){const nomes=['Ana Souza','Bruno Lima','Carla M
         return w({meta:5,participantes:cl.length,falta1:cl.filter(c=>c.faltam===1).length,falta2:cl.filter(c=>c.faltam===2).length,cortesias_disponiveis:1,cortesias_usadas:2,por_pontos:pp,clientes:cl.sort((a,b)=>b.cortesias-a.cortesias||b.pontos-a.pontos)})}
       if(b.action==='desempenho'){const q=(n,p)=>({reservas:n,pessoas:p});const hj=new Date().toISOString().slice(0,10);const ms=[];for(let i=11;i>=0;i--){const d=new Date();d.setDate(15);d.setMonth(d.getMonth()-i);ms.push({mes:d.toISOString().slice(0,7),reservas:180+((i*37)%90),pessoas:900+((i*53)%300),reservas_ano_anterior:150+((i*29)%80)})}
         const cl=(id,nome,dias,p,oc)=>({id,nome,telefone:'5541999990000',loja_id:'sitio',loja_nome:'Sítio Cercado',data:somaDias(hj,dias),hora:'19:30',pessoas:p,ocasiao:oc,status:'confirmado'});
-        return w({de:b.de,ate:b.ate,resumo:{reservas:214,pessoas:1386,pessoas_vieram:1102,chegou:178,no_show:14,canceladas:22,comparecimento:93,no_show_pct:7.3,clientes:201,grupos_grandes:96},anterior:{reservas:196,pessoas:1290,chegou:160,no_show:17,canceladas:19,comparecimento:90,no_show_pct:9.6,clientes:188,grupos_grandes:88},
+        return w({trocas:{total:{reservas:9,pessoas:31,chegou:6},para_buffet:{reservas:7,pessoas:24,chegou:5},para_alacarte:{reservas:2,pessoas:7,chegou:1}},de:b.de,ate:b.ate,resumo:{reservas:214,pessoas:1386,pessoas_vieram:1102,chegou:178,no_show:14,canceladas:22,comparecimento:93,no_show_pct:7.3,clientes:201,grupos_grandes:96},anterior:{reservas:196,pessoas:1290,chegou:160,no_show:17,canceladas:19,comparecimento:90,no_show_pct:9.6,clientes:188,grupos_grandes:88},
           por_loja:s.loja_id==='*'&&(!b.filtro_loja||b.filtro_loja==='todas')?lojas.map((l,i)=>Object.assign({id:l.id,nome:l.nome},{reservas:60-i*6,pessoas:390-i*40,chegou:50-i*5,no_show:4-i%3,canceladas:5-i%4,comparecimento:92-i,grupos_grandes:28-i*3})):[],
           semana:[q(41,290),q(14,80),q(15,88),q(18,105),q(22,130),q(54,350),q(50,343)].map((x,i)=>Object.assign({dia:i},x)),horas:[{hora:'18:30',...q(40,250)},{hora:'19:00',...q(62,410)},{hora:'19:30',...q(55,360)},{hora:'20:00',...q(35,230)},{hora:'20:30',...q(15,96)},{hora:'21:00',...q(7,40)}],
           ocasioes:[{ocasiao:'Aniversário',...q(118,890)},{ocasiao:'Família',...q(41,210)},{ocasiao:'Confraternização',...q(25,190)},{ocasiao:'Jantar a dois',...q(18,36)},{ocasiao:'Outro',...q(12,60)}],
@@ -945,6 +946,7 @@ function seloExtra(r){
   if(r.atualizado_por==='cliente'&&r.status==='confirmado')t.push('<span class="sx conf">✔ confirmou pelo link</span>');
   if(r.atualizado_por==='cliente'&&r.status==='cancelado')t.push('<span class="sx falta">✕ cancelou pelo link</span>');
   if(r.tipo==='alacarte')t.push('<span class="sx" style="background:#1f2a3a;color:#a9cfff">🍽️ À la carte (só a loja altera)</span>');
+  if(r.sugestao)t.push('<span class="sx" style="background:#1d2f22;color:#9fe3b0" title="O cliente encontrou o '+(r.sugestao==='alacarte>buffet'?'à la carte':'buffet')+' lotado e aceitou a sugestão">🔁 Veio da troca: '+(r.sugestao==='alacarte>buffet'?'à la carte → buffet':'buffet → à la carte')+'</span>');
   if(r.dia_fechado)t.push(`<span class="sx" style="background:#3b1414;color:#ffb4b4">🔒 Loja fechada neste dia (${esc(r.dia_fechado)}): ligue para o cliente</span>`);
   if(r.presente_aniversario)t.push('<span class="sx gift2">🎁 presente de aniversário válido</span>');
   if(r.taxa_motivo&&!(Number(r.valor_pago||0)>0)&&['pendente','notificado'].includes(r.status))t.push(`<span class="sx" style="background:#3b2a0c;color:#ffd166">⏳ aguardando comprovante do PIX${r.pix_ate?' até '+esc(String(r.pix_ate).slice(11,16))+' (sem PIX, cai sozinha)':''}: ao receber, lance o valor pago (confirma sozinha)</span>`);
@@ -1060,18 +1062,18 @@ function msgConfirmacao(r){
     const abre=motivoTaxa==='dia'?`💛 ${dias[dia].charAt(0).toUpperCase()+dias[dia].slice(1)} é o nosso dia mais disputado! Para guardar a sua mesa,`
       :motivoTaxa==='data'?`💛 Dia ${dm} é uma data especial e a casa fica cheia! Para guardar a sua mesa,`
       :motivoTaxa==='grupo'?`💛 Para guardar as mesas do seu grupo,`
-      :motivoTaxa==='alacarte'?`💛 Não cobramos para fazer a reserva: o valor é descontado na sua conta. Para garantir a sua mesa no à la carte,`
+      :motivoTaxa==='alacarte'?`💛 Para garantir a sua mesa no à la carte,`
       :`💛 Para garantir a sua mesa,`;
     const pg=(r.adultos===''||r.adultos==null)?(+r.pessoas||1):Math.max(1,(+r.adultos||0)+(+r.criancas_6_10||0));
-    linhas.push(`${abre} pedimos uma pré-reserva de ${brl(vs)} por pessoa (${brl(vs*pg)} para ${pg} ${pg>1?'pessoas':'pessoa'}${+r.criancas_0_5?'; crianças de 0 a 5 anos não pagam':''}), que é descontada da conta de quem fez a reserva. A reserva fica confirmada quando recebermos o comprovante.${l.pix_chave?` PIX: ${l.pix_chave}${l.pix_nome?' ('+l.pix_nome+')':''}.`:''} É só enviar o comprovante por aqui 😉`+(r.pix_ate?` Prazo para o PIX: até as ${String(r.pix_ate).slice(11,16)}; sem o PIX, a reserva é cancelada automaticamente.`:''),'');
+    linhas.push(`${abre} pedimos uma pré-reserva de ${brl(vs)} por pessoa (${brl(vs*pg)} para ${pg} ${pg>1?'pessoas':'pessoa'}${+r.criancas_0_5?'; crianças de 0 a 5 anos não pagam':''}). Não cobramos para fazer a reserva: o PIX é só para garantir a sua mesa, e o valor é descontado na sua conta. A reserva fica confirmada quando recebermos o comprovante.${l.pix_chave?` PIX: ${l.pix_chave}${l.pix_nome?' ('+l.pix_nome+')':''}.`:''} É só enviar o comprovante por aqui 😉`+(r.pix_ate?` Prazo para o PIX: até as ${String(r.pix_ate).slice(11,16)}; sem o PIX, a reserva é cancelada automaticamente.`:''),'');
   }else if(taxa&&pago){
     linhas.push(`✅ Pré-reserva recebida. Sua mesa está garantida!`,'');
   }
   if(r.fidelidade){
-    linhas.push(r.fidelidade.cortesias>0?'🎁 Fidelidade Dina Pizza: esta pode ser a sua visita de cortesia! É só avisar na chegada.'
-      :`⭐ Fidelidade Dina Pizza: você está com ${r.fidelidade.pontos} de ${r.fidelidade.meta} visitas. Faltam ${r.fidelidade.faltam} e a próxima é cortesia!`,'');
+    linhas.push(r.fidelidade.cortesias>0?'🎁 Fidelidade Dina Pizza: nesta visita, 1 buffet (o seu) pode ser por nossa conta! É só avisar na chegada.'
+      :`⭐ Fidelidade Dina Pizza: você está com ${r.fidelidade.pontos} de ${r.fidelidade.meta} visitas. Faltam ${r.fidelidade.faltam} para ganhar 1 buffet por nossa conta (o seu).`,'');
   }
-  if(alc)linhas.push('🍽️ Reserva para o à la carte. Para o Buffet de Pizzas e Acompanhamentos, escolha a reserva de buffet.','');
+  if(alc)linhas.push('🍽️ As reservas são exclusivas para o À la carte da Dina Pizza.','');
   else if(l.texto_reserva)linhas.push(`🍕 ${l.texto_reserva}`,'');
   if(r.token&&!['cancelado','chegou','nao_compareceu'].includes(r.status))linhas.push(r.status==='confirmado'?`📲 Sua reserva (para ver ou cancelar): ${LINK_RESERVA}?r=${r.id}&t=${r.token}`:`✅ Confirme a sua reserva com um toque: ${LINK_RESERVA}?r=${r.id}&t=${r.token}`,'');
   linhas.push('Se precisar ajustar a data da sua reserva, é só nos chamar por aqui. Até breve!');
@@ -1399,7 +1401,7 @@ function desenharLojas(){
 
 let lojaEd=null;
 function abrirLoja(id){
-  const l=id?JSON.parse(JSON.stringify(lojasAdmin.find(x=>x.id===id))):{id:'',nome:'',ativo:true,whatsapp:'',saloes:[{nome:'Salão Principal',lugares:50}],horarios:'18:30;19:00;19:30;20:00;20:30;21:00'.split(';'),dias_fechados:[],min_pessoas:4,max_pessoas:40,antecedencia_horas:2,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,pix_chave:'',pix_nome:'Dina Pizza Gastronomia',senha_gerente:'',senha_assistente:'',fila_ativa:true,endereco:'',tolerancia_min:15,sinal_dias:[],sinal_datas:[]};
+  const l=id?JSON.parse(JSON.stringify(lojasAdmin.find(x=>x.id===id))):{id:'',nome:'',ativo:true,whatsapp:'',saloes:[{nome:'Salão Principal',lugares:50}],horarios:'18:30;19:00;19:30;20:00;20:30;21:00'.split(';'),dias_fechados:[],min_pessoas:2,max_pessoas:40,antecedencia_horas:2,dias_maximo:60,sinal_a_partir_de:0,sinal_valor:10,pix_chave:'',pix_nome:'Dina Pizza Gastronomia',senha_gerente:'',senha_assistente:'',fila_ativa:true,endereco:'',tolerancia_min:15,sinal_dias:[],sinal_datas:[]};
   lojaEd=Object.assign(l,{id_original:id||''});
   $('lgTitulo').textContent=id?'Editar loja · '+l.nome:'Nova loja';
   $('ljNome').value=l.nome;$('ljId').value=l.id;$('ljId').readOnly=!!id;delete $('ljId').dataset.mexeu;$('ljAtivo').checked=l.ativo!==false;$('ljFila').checked=l.fila_ativa!==false;
@@ -1578,6 +1580,7 @@ async function carregarDesempenho(){
     $('dsHoras').innerHTML=barras(d.horas,x=>esc(x.hora));
     $('dsOrigem').innerHTML=barras(d.origem,x=>esc(x.origem));
     $('dsCampanhas').innerHTML=(d.campanhas||[]).length?'<div class="rotulo" style="margin-top:12px">Campanhas (utm_campaign)</div>'+barras(d.campanhas,x=>esc(x.campanha)):'';
+    {const t=d.trocas;$('dsTroca').innerHTML=t?`<div class="rotulo">🔁 Vendas salvas pela troca à la carte ↔ buffet</div><div class="dica">${t.total.reservas?`<b>${t.total.reservas}</b> reserva${t.total.reservas===1?'':'s'} (${t.total.pessoas} pessoas) que encontraram o tipo escolhido lotado e aceitaram a sugestão: ${t.para_buffet.reservas} do à la carte para o buffet e ${t.para_alacarte.reservas} do buffet para o à la carte. Já vieram: ${t.total.chegou}.`:'Nenhuma reserva veio da sugestão de troca neste período.'}</div>`:''}
     $('dsAntec').textContent=d.antecedencia_media==null?'':`Em média, o cliente reserva com ${String(d.antecedencia_media).replace('.',',')} dia${d.antecedencia_media===1?'':'s'} de antecedência.`;
     const it=(r,linha,bt)=>`<div class="it"><div><b>${esc(r.nome)}</b><small>${linha}</small></div><button class="btn chamar peq" data-ds="${bt}" data-id="${esc(r.id)}">📲 Chamar</button></div>`;
     const lj=r=>admin?' · '+esc(r.loja_nome):'';
@@ -1640,9 +1643,9 @@ $('fdFiltro').onchange=desenharFid;$('fdBusca').oninput=desenharFid;$('fdLoja').
 $('fdLista').onclick=e=>{
   const b=e.target.closest('[data-fd]');if(!b)return;const c=fdVisiveis[+b.dataset.fd];if(!c)return;
   const nome=primeiro(c.nome),meta=fdCache.meta,link=LINK_RESERVA+(c.loja_id?'?loja='+encodeURIComponent(c.loja_id):'');
-  const msg=c.cortesias>0?`Olá, ${nome}! 🎁 Você tem *${c.cortesias} buffet${c.cortesias>1?'s':''} de cortesia* na Fidelidade Dina Pizza esperando por você! É só reservar e avisar na chegada: ${link} 🍕`
-    :c.faltam===1?`🎉 ${nome}, falta só *1 visita* para o seu *buffet por nossa conta* na Dina Pizza! Você já tem ${c.pontos} de ${meta} selos da Fidelidade. Sexta e sábado costumam lotar, então garanta a sua mesa: ${link}`
-    :`Olá, ${nome}! 💛 Você faz parte da Fidelidade Dina Pizza e já tem *${c.pontos} visita${c.pontos===1?'':'s'}* com reserva. Faltam só *${c.faltam}* para o seu *buffet por nossa conta*! 🍕 Reserve a próxima: ${link}`;
+  const msg=c.cortesias>0?`Olá, ${nome}! 🎁 Você tem *${c.cortesias} buffet${c.cortesias>1?'s':''} por nossa conta* na Fidelidade Dina Pizza (o seu buffet; quem vier junto paga normalmente). É só reservar e avisar na chegada: ${link} 🍕`
+    :c.faltam===1?`🎉 ${nome}, falta só *1 visita* para ganhar *1 buffet por nossa conta* (o seu) na Dina Pizza! Você já tem ${c.pontos} de ${meta} selos da Fidelidade. Sexta e sábado costumam lotar, então garanta a sua mesa: ${link}`
+    :`Olá, ${nome}! 💛 Você faz parte da Fidelidade Dina Pizza e já tem *${c.pontos} visita${c.pontos===1?'':'s'}* com reserva. Faltam só *${c.faltam}* para ganhar *1 buffet por nossa conta* (o seu)! 🍕 Reserve a próxima: ${link}`;
   abrirWhats(c.telefone,msg);
 };
 
