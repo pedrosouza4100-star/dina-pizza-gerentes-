@@ -1081,7 +1081,7 @@ function visFichaHtml(){
   if(!f) return h+'<div class="loading" style="padding:10px 0">Buscando os números da loja...</div>';
   if(f.erro) return h+'<div style="font-size:.82rem;color:var(--muted)">Não consegui buscar os números agora ('+esc(f.erro)+'). Veja em Números › ficha da loja.</div>';
   h+='<details open><summary style="cursor:pointer;font-size:.8rem;color:var(--muted);margin-bottom:6px">Gerente: <b style="color:var(--text)">'+esc(f.gerente)+'</b> · toque para fechar</summary>';
-  (f.areas||[]).forEach(a=>{ h+='<div class="vis-sec">'+esc(a.area)+'</div>'+a.itens.map(it=>'<div style="font-size:.84rem;line-height:1.4;padding:4px 0">'+(bola[it.cor]||'•')+' '+esc(it.txt)+'</div>').join(''); });
+  (f.areas||[]).forEach(a=>{ h+='<div class="vis-sec">'+esc(a.area)+'</div>'+a.itens.map(it=>'<div style="font-size:.84rem;line-height:1.4;padding:4px 0;white-space:pre-line">'+(bola[it.cor]||'•')+' '+esc(it.txt)+'</div>').join(''); });
   if((f.cobrar||[]).length) h+='<div style="background:rgba(255,208,0,.10);border:1px solid var(--gold);border-radius:10px;padding:10px 12px;margin-top:10px"><div style="font-weight:800;font-size:.85rem;color:var(--gold);margin-bottom:4px">👉 Para cobrar hoje</div>'+f.cobrar.map((t,i)=>'<div style="font-size:.84rem;line-height:1.45;margin-top:4px">'+(i+1)+') '+esc(t)+'</div>').join('')+'</div>';
   if((f.combinados||[]).length) h+='<div class="vis-sec">Combinados das visitas anteriores</div>'+f.combinados.map(c=>'<div style="font-size:.82rem;padding:3px 0">'+(c.situacao==='resolvida'?'✅':(c.vencido?'🔴':'⏳'))+' '+esc(c.texto)+' <span style="color:var(--muted)">(prazo '+esc(c.prazo)+')</span></div>').join('');
   return h+'</details>';
