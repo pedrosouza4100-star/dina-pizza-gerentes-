@@ -15,6 +15,15 @@
 <script src="visita.js?v=1"></script>
 <style>
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  /* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  img,svg,video,canvas{max-width:100%}
+  input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+  input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+  input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+  select{max-width:100%}
+  @media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+  /* fim do PADRÃO CELULAR */
   :root,[data-theme="light"]{
     --red:var(--d-red);--red2:var(--d-red-vivo);--gold:var(--d-gold);--dark:var(--d-bg);--bg:var(--d-bg);
     --card:var(--d-card);--surface:var(--d-card-2);--border:var(--d-line);--text:var(--d-text);--muted:var(--d-muted);
