@@ -2531,7 +2531,7 @@ async function chkRecursos(){
 }
 async function chkServidorV2(){ if(_chkV2===null){ const rc=await chkRecursos(); if(_chkRecursos===null) return false; _chkV2=rc.includes('checklistV2'); } return _chkV2; }
 
-// ── Horário do checklist de abertura e do Start Dina (17h00–19h20; Isaac Manhã 9h30–11h50) ──
+// ── Horário do checklist de abertura e do Start Dina (17h00–19h20; Isaac Manhã 10h30–11h45) ──
 // Antes do horário: não abre. Depois: libera com aviso. 1º atraso do mês = aviso; do 2º em diante o placar
 // fica bloqueado a partir do dia seguinte até o administrador liberar. Quem decide e registra é o servidor.
 let CHK_SIT=null, CHK_OFFSET=0, _chkSitTimer=null;
@@ -2557,12 +2557,12 @@ function chkPosicao(){
   const m=chkMinH(chkHoraSP());
   return m<240 ? 'depois' : m<chkMinH(CHK_SIT.janela.ini) ? 'antes' : m<=chkMinH(CHK_SIT.janela.fim) ? 'dentro' : 'depois';
 }
-const CHK_JANELAS_TELA={'Isaac Manhã':{ini:'09:30',fim:'11:50'}};
+const CHK_JANELAS_TELA={'Isaac Manhã':{ini:'10:30',fim:'11:45'}};
 function chkJanelaAtual(){ return (CHK_SIT&&CHK_SIT.janela)||CHK_JANELAS_TELA[unidadeAtual]||{ini:'17:00',fim:'19:20'}; }
 function chkJanelaTxt(){ const j=chkJanelaAtual(); return j.ini.replace(':','h')+' às '+j.fim.replace(':','h'); }
 function renderAvisoHorario(){
   const el=document.getElementById('chkAvisoHorario'); if(!el) return;
-  el.innerHTML=`⏰ <b>O checklist de abertura e o Start Dina devem ser feitos das <span style="color:#FFD000">${chkJanelaTxt()}</span>.</b><br><span style="color:#ff8a8a;font-weight:700">Você tem 2 chances no mês. No 3º atraso, o seu placar será bloqueado e você terá que pedir autorização para o desbloqueio.</span><br><b>Respeite os horários do preenchimento do placar.</b>`;
+  el.innerHTML=`⏰ <b>O checklist de abertura e o Start Dina devem ser feitos das <span style="color:#FFD000">${chkJanelaTxt()}</span>.</b><br><span style="color:#ff8a8a;font-weight:700">Os atrasos do mês são acompanhados pela gestão. Se continuarem, o seu placar será bloqueado e você terá que pedir autorização para o desbloqueio.</span><br><b>Respeite os horários do preenchimento do placar.</b>`;
 }
 function atualizarTextoAntesDoHorario(){
   if(chkAberturaFeita||!CHK_SIT) return;
@@ -2574,7 +2574,7 @@ function renderBloqueioPlacar(){
   const b=CHK_SIT&&CHK_SIT.bloqueio;
   clearTimeout(_chkSitTimer);
   if(!b){ ov.style.display='none'; _chkSitTimer=setTimeout(carregarSituacaoChk, 5*60000); return; }
-  document.getElementById('chkBloqTexto').innerHTML=`O <b>${(b.oque||'Checklist de abertura').toLowerCase()}</b> do dia <b>${b.dia}</b> foi feito às <b>${b.hora}</b>, fora do horário (${chkJanelaTxt()}).<br><br>Foi o <b>${b.n}º atraso do mês</b>. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.`;
+  document.getElementById('chkBloqTexto').innerHTML=`O <b>${(b.oque||'Checklist de abertura').toLowerCase()}</b> do dia <b>${b.dia}</b> foi feito às <b>${b.hora}</b>, fora do horário (${chkJanelaTxt()}).<br><br>Os atrasos do mês passaram do limite. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.`;
   const bt=document.getElementById('chkBloqBtn'), stt=document.getElementById('chkBloqStatus');
   if(b.pedido){ bt.style.display='none'; stt.textContent='⏳ Pedido de desbloqueio enviado'+(b.pedidoEm?' em '+b.pedidoEm:'')+'. Aguarde o administrador liberar — esta tela se atualiza sozinha.'; }
   else { bt.style.display='block'; bt.disabled=false; stt.textContent=''; }
@@ -2594,13 +2594,16 @@ function chkMostrarAviso(titulo, html, botao, aoFechar){
   b.onclick=()=>{ document.getElementById('chkHorarioAviso').style.display='none'; if(aoFechar) aoFechar(); };
   document.getElementById('chkHorarioAviso').style.display='flex';
 }
-function chkTextoAtraso(n, hora, depoisDeSalvar, bloqueiaEm, oque){
+// 28/11/2026: o gerente não vê a contagem de atrasos nem em qual atraso o placar bloqueia (decisão do Robson); quem decide é o servidor (atraso.bloqueia)
+function chkTolerados(){ return CHK_SIT&&CHK_SIT.tolerados!==undefined?Number(CHK_SIT.tolerados):2; }
+function chkVaiBloquear(n){ return n>chkTolerados(); }
+function chkTextoAtraso(n, hora, depoisDeSalvar, bloqueiaEm, oque, bloqueia){
   oque=oque||'checklist de abertura';
+  if(bloqueia===undefined) bloqueia=chkVaiBloquear(n);
   const base=`O checklist de abertura e o Start Dina devem ser feitos das <b style="color:#FFD000">${chkJanelaTxt()}</b>. ${depoisDeSalvar?'Você salvou o '+oque+' às':'Agora são'} <b>${hora}</b>.<br><br>`;
   const fim='<br><br><b>Respeite os horários do preenchimento do placar.</b>';
-  if(n<=1) return base+`Este é o seu <b>1º atraso no mês</b>: hoje está liberado. Você ainda tem <b>1 chance</b>.<br><br><span style="color:#ff6b6b;font-weight:800">No 3º atraso, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
-  if(n===2) return base+`Este é o seu <b>2º atraso no mês</b>: hoje ainda está liberado, mas esta foi a sua <b>ÚLTIMA CHANCE</b>.<br><br><span style="color:#ff6b6b;font-weight:800;font-size:1.05em">No próximo atraso, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
-  return base+`Este é o seu <b>${n}º atraso no mês</b>.<br><br><span style="color:#ff6b6b;font-weight:800;font-size:1.05em">${depoisDeSalvar?'O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ'+(bloqueiaEm?' ('+bloqueiaEm+')':''):'AO SALVAR AGORA, O SEU PLACAR SERÁ BLOQUEADO AMANHÃ'} e só volta a funcionar quando o administrador liberar.</span>`+fim;
+  if(!bloqueia) return base+`${depoisDeSalvar?'Este atraso ficou <b>registrado</b>':'Se fizer agora, o atraso fica <b>registrado</b>'}. Os atrasos do mês são acompanhados pela gestão.<br><br><span style="color:#ff6b6b;font-weight:800">Se os atrasos continuarem, o seu PLACAR SERÁ BLOQUEADO no dia seguinte e você terá que pedir autorização para o desbloqueio ao administrador.</span>`+fim;
+  return base+`<span style="color:#ff6b6b;font-weight:800;font-size:1.05em">${depoisDeSalvar?'O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ'+(bloqueiaEm?' ('+bloqueiaEm+')':''):'AO SALVAR AGORA, O SEU PLACAR SERÁ BLOQUEADO AMANHÃ'} e só volta a funcionar quando o administrador liberar.</span>`+fim;
 }
 // atraso já registrado hoje (checklist ou Start Dina): o outro não conta de novo
 function chkAtrasoHoje(){ return !!(CHK_SIT&&CHK_SIT.ultimoAtraso&&CHK_SIT.ultimoAtraso.dia===CHK_SIT.hoje); }
@@ -2833,6 +2836,7 @@ function abrirChecklistForm(turnoForce, horarioConferido){
   document.getElementById('chkModal').style.display='flex';
   document.body.style.overflow='hidden';
   if(typeof logProva==='function') logProva('CHECKLIST_ABERTO', turno);
+  chtCarregar().then(on=>{ if(on){ chtIni(turno); chtRelogio(); atualizarBotaoSalvarChk(); } });
 }
 
 function fecharChecklistForm(){
@@ -2874,6 +2878,8 @@ async function carregarItensChecklist(){
       body.innerHTML='<div style="color:#888;text-align:center;padding:16px">Esta loja não tem itens neste checklist.</div>';
       return;
     }
+    if(await chtCarregar()) chtSorteio(itens,turno);
+    if(turno!==chkTurnoAtual) return;
     chkItensData = itens;
     renderItensChecklist();
     chkDelLigado().then(on=>{ if(on&&turno===chkTurnoAtual) chkDelCarregar(); });
@@ -3082,7 +3088,7 @@ function chkDelSimular(i){ // só no modo teste: mostra ao Robson o que acontece
 // Item marcado no Admin com "📷 Foto obrigatória": ✓ e ✗ só depois da foto ao vivo. O servidor pergunta à IA do Google
 // se a foto mostra o equipamento: reconheceu = ok; não reconheceu = bate de novo; na 2ª vez aceita como "⚠️ para o GDI
 // conferir". IA fora do ar ou sem internet = aceita (a loja nunca trava por erro da IA).
-const CHK_FOTO_MOSTRAR={buffet:'o buffet montado (as cubas com comida)',refrigerante:'a máquina de refrigerante (o painel e os bicos)',tv:'as TVs do salão',ar:'o aparelho de ar-condicionado',gas:'o cilindro de gás com o relógio de pressão',termostato:'o painel do termostato do buffet (o número da temperatura)'};
+const CHK_FOTO_MOSTRAR={sorteio:'o item sorteado (vá até ele)',buffet:'o buffet montado (as cubas com comida)',refrigerante:'a máquina de refrigerante (o painel e os bicos)',tv:'as TVs do salão',ar:'o aparelho de ar-condicionado',gas:'o cilindro de gás com o relógio de pressão',termostato:'o painel do termostato do buffet (o número da temperatura)'};
 // Termostato do buffet (servidor 2026-11-21-c): a IA lê o número; se não ler, o gerente digita (o GDI confere). Fora de 80–90 °C = problema
 const BUF_TEMP=[80,90], CHK_TEMP={}; // id → {v:número|null, lida:true|false, lido:número da IA}
 function chkTempObs(v){ return 'Temperatura do buffet '+v+' °C (o certo é de '+BUF_TEMP[0]+' a '+BUF_TEMP[1]+' °C)'; }
@@ -3109,11 +3115,12 @@ function chkFotoObrigHtml(id,tipo){
   if(chkFotoOk(id)&&tipo==='gas'&&!x.equipe){ const g=CHK_GAS[id]||'', b=(v,t,c)=>`<button type="button" onclick="chkGasMarcar('${id}','${v}')" style="flex:1;padding:10px 4px;border-radius:10px;font-weight:800;font-size:13px;border:2px solid ${g===v?c:'var(--border)'};background:${g===v?c:'var(--surface)'};color:${g===v?'#06110b':'var(--text)'}">${t}</button>`;
     return `<div class="chk-det-linha" style="font-size:13px">${chkFotos[id]?`<img src="${chkFotos[id]}" alt="foto" style="width:96px;height:72px;object-fit:cover;border-radius:8px;flex-shrink:0">`:''}<span style="color:${x.ia==='conferir'?'#ffb020':'#2ecc71'};font-weight:700">${x.ia==='conferir'?'⚠️ Foto aceita — o GDI vai conferir':'✅ Foto guardada'}</span><button type="button" class="chk-foto-btn" onclick="chkFotoObrigTirar('${id}')">Tirar outra</button></div>
       <div style="font-size:13px;font-weight:700;margin:6px 0 4px">Onde está o ponteiro do relógio do gás?</div><div style="display:flex;gap:6px">${b('cheio','🟢 Cheio','#2ecc71')}${b('metade','🟡 Metade','#ffd000')}${b('acabando','🔴 Acabando','#ff4d4d')}</div>${g==='acabando'?'<div style="color:#ff4d4d;font-size:12px;margin-top:4px">O Sidinei e o GDI vão ser avisados para trocar o gás.</div>':''}`; }
-  if(chkFotoOk(id)) return `<div class="chk-det-linha" style="font-size:13px">${chkFotos[id]?`<img src="${chkFotos[id]}" alt="foto" style="width:96px;height:72px;object-fit:cover;border-radius:8px;flex-shrink:0">`:''}<span style="color:${x.ia==='conferir'?'#ffb020':'#2ecc71'};font-weight:700">${x.ia==='conferir'?'⚠️ Foto aceita — o GDI vai conferir':x.ia==='sem_ia'?'📷 Foto guardada':'✅ Foto conferida'}</span>${x.equipe?'':`<button type="button" class="chk-foto-btn" onclick="chkFotoObrigTirar('${id}')">Tirar outra</button>`}</div>`;
-  return `<div class="chk-det" style="border:1px dashed #ffb020;border-radius:10px;padding:9px;margin:6px 0">${x.msg?`<div style="color:#ff4d4d;font-weight:700;font-size:13px;margin-bottom:6px">${escChk(x.msg)}</div>`:''}<button type="button" class="chk-foto-btn" style="width:100%;padding:11px;font-weight:800" onclick="chkFotoObrigTirar('${id}')">📷 Bata a foto antes de marcar: mostre ${escChk(m)}</button></div>`;
+  if(chkFotoOk(id)) return `<div class="chk-det-linha" style="font-size:13px">${chkFotos[id]?`<img src="${chkFotos[id]}" alt="foto" style="width:96px;height:72px;object-fit:cover;border-radius:8px;flex-shrink:0">`:''}<span style="color:${x.ia==='conferir'?'#ffb020':'#2ecc71'};font-weight:700">${x.ia==='conferir'?'⚠️ Foto aceita — o GDI vai conferir':x.ia==='sorteio'?'🎲 Foto do item sorteado guardada':x.ia==='sem_ia'?'📷 Foto guardada':'✅ Foto conferida'}</span>${x.equipe?'':`<button type="button" class="chk-foto-btn" onclick="chkFotoObrigTirar('${id}')">Tirar outra</button>`}</div>`;
+  return `<div class="chk-det" style="border:1px dashed #ffb020;border-radius:10px;padding:9px;margin:6px 0">${tipo==='sorteio'?'<div style="color:#ffb020;font-weight:800;font-size:13px;margin-bottom:6px">🎲 Item sorteado agora: vá até ele e tire a foto</div>':''}${x.msg?`<div style="color:#ff4d4d;font-weight:700;font-size:13px;margin-bottom:6px">${escChk(x.msg)}</div>`:''}<button type="button" class="chk-foto-btn" style="width:100%;padding:11px;font-weight:800" onclick="chkFotoObrigTirar('${id}')">📷 Bata a foto antes de marcar: mostre ${escChk(m)}</button></div>`;
 }
 function chkFotoObrigTirar(id){
   const it=chkItensData.find(x=>String(x.id)===String(id)); if(!it) return;
+  if(it.foto==='sorteio'){ chkAbrirCamera(id, foto=>{ chkFotos[id]=foto; CHK_FOTO_OK[id]={ia:'sorteio'}; renderItensChecklist(); }, {msg:'Vá até o item sorteado, mostre ele na câmera e toque em “Bater foto”.'}); return; } // sem IA (28/11/2026)
   const m=CHK_FOTO_MOSTRAR[it.foto]||'o item';
   chkAbrirCamera(id, async foto=>{
     const x=CHK_FOTO_OK[id]=Object.assign(CHK_FOTO_OK[id]||{tent:0},{conferindo:true,msg:''}); renderItensChecklist();
@@ -3216,6 +3223,8 @@ function atualizarBotaoSalvarChk(){
   const completo= total>0 && feitos===total && !semDesc;
   btn.disabled=!completo;
   btn.textContent= completo ? 'Salvar Checklist' : (!total ? 'Aguardando itens do checklist' : feitos<total ? 'Confira todos os itens ('+feitos+' de '+total+')' : 'Descreva o problema dos itens com ✗ ('+semDesc+')');
+  const falta=chtFaltaMs(); if(completo&&falta>0){ btn.disabled=true; btn.textContent='⏱ Libera em '+Math.ceil(falta/60000)+' min · confira andando pela loja'; }
+  chtInfo();
 }
 
 function chkResponder(id, status){
@@ -3228,6 +3237,38 @@ function chkResponder(id, status){
   chkGuardarRascunho();
   renderItensChecklist();
 }
+
+// ════════ Tempo mínimo do checklist e foto de itens sorteados (28/11/2026, servidor 2026-11-28-c, recurso chkTempoMin) ════════
+// O tempo conta desde a 1ª vez que o checklist do turno foi aberto no dia (fechar e abrir não zera). Antes do mínimo da loja o Salvar não libera.
+let CHT={on:null,tempos:null,sorteio:2,timer:null};
+async function chtCarregar(){
+  if(CHT.on!==null) return CHT.on;
+  try{ if(!(await chkRecursos()).includes('chkTempoMin')) return (CHT.on=false);
+    const r=await chkJsonp({action:'chkLjTempoMin',unidade:unidadeAtual},15000); if(r&&r.ok){ CHT.tempos=r.tempos; CHT.sorteio=r.sorteio||2; return (CHT.on=true); } }catch(e){}
+  return false; // falhou: tenta de novo na próxima abertura
+}
+function chtIni(turno){ const k=chaveHoje('chk_ini_'+turno); let v=Number(localStorage.getItem(k)||0); if(!v){ v=Date.now(); try{ localStorage.setItem(k,String(v)); }catch(e){} } return v; }
+function chtMin(){ return CHT.on&&CHT.tempos?(Number(CHT.tempos[chkTurnoAtual])||0):0; }
+function chtFaltaMs(){ const m=chtMin(); if(!m) return 0; return Math.max(0, chtIni(chkTurnoAtual)+m*60000-Date.now()); }
+function chtSorteio(itens,turno){
+  const k=chaveHoje('chk_sort_'+turno), elig=itens.filter(it=>!it.foto&&it.tipo!=='numero');
+  let ids=null; try{ ids=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){}
+  if(!Array.isArray(ids)||!ids.every(id=>elig.some(it=>String(it.id)===String(id)))){ const a=elig.slice(); ids=[];
+    while(a.length&&ids.length<CHT.sorteio) ids.push(String(a.splice(Math.floor(Math.random()*a.length),1)[0].id));
+    try{ localStorage.setItem(k,JSON.stringify(ids)); }catch(e){} }
+  itens.forEach(it=>{ if(ids.includes(String(it.id))) it.foto='sorteio'; });
+}
+function chtRelogio(){ clearInterval(CHT.timer); CHT.timer=setInterval(()=>{ const m=document.getElementById('chkModal'); if(!m||m.style.display==='none'){ clearInterval(CHT.timer); return; } atualizarBotaoSalvarChk(); },15000); }
+function chtInfo(){
+  const btn=document.getElementById('chkSalvarBtn'); if(!btn) return; let el=document.getElementById('chtInfo');
+  const m=chtMin(); if(!m){ if(el) el.style.display='none'; return; }
+  if(!el){ el=document.createElement('div'); el.id='chtInfo'; el.style.cssText='font-size:12.5px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.4'; btn.insertAdjacentElement('afterend',el); }
+  const ab=Math.floor((Date.now()-chtIni(chkTurnoAtual))/60000), falta=chtFaltaMs();
+  el.style.display='block';
+  el.innerHTML='⏱ Checklist aberto há <b>'+ab+' min</b>. Nesta loja, o checklist de '+chkTurnoAtual+' leva no mínimo <b>'+m+' min</b> feito andando pela loja.'+
+    (falta>0&&typeof MODO_TESTE!=='undefined'&&MODO_TESTE?'<br><button type="button" onclick="chtPularTeste()" style="margin-top:6px;background:none;border:1px solid #b48cff;color:#b48cff;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer">⏩ Pular a espera (só no modo teste)</button>':'');
+}
+function chtPularTeste(){ try{ localStorage.setItem(chaveHoje('chk_ini_'+chkTurnoAtual),String(Date.now()-chtMin()*60000-1000)); }catch(e){} atualizarBotaoSalvarChk(); }
 
 // 04/11/2026: um salvamento por vez. Antes, enquanto o GPS era conferido o botão continuava ativo e cada toque
 // gravava o checklist de novo (até 50 vezes no mesmo minuto), enchendo a planilha.
@@ -3270,7 +3311,7 @@ async function _salvarChecklist(){
         const fo=!!it.foto, comFoto=nok||fo;
         return { id: it.id, status: st, obs: nok?(chkObs[id]||'').trim():'', resolvido: nok&&!!chkResolvido[id], foto: comFoto&&chkFotos[id]?{base64:chkFotos[id].split(',')[1],tipo:'image/jpeg'}:null, fotoUrl: comFoto&&!chkFotos[id]&&chkFotoUrl[id]?chkFotoUrl[id]:undefined,
           fotoObrig: fo||undefined, fotoIA: fo?((CHK_FOTO_OK[id]||{}).ia||'sem_ia'):undefined, nivel: it.foto==='gas'?(CHK_GAS[id]||undefined):undefined, temp: it.foto==='termostato'&&CHK_TEMP[id]?CHK_TEMP[id].v:undefined, tempLida: it.foto==='termostato'&&CHK_TEMP[id]?!!CHK_TEMP[id].lida:undefined }; });
-      const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'salvarChecklistV2',loja:slug,turno:turno,gerente:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',itens:itens})});
+      const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'salvarChecklistV2',loja:slug,turno:turno,gerente:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',itens:itens,iniciadoMs:CHT.on?chtIni(turno):undefined})});
       try{ r=JSON.parse(await resp.text()); }catch(e){ r=null; }
     } else {
       // servidor antigo: grava sem foto, com a descrição na observação
@@ -3282,6 +3323,7 @@ async function _salvarChecklist(){
   if(!r && !chkOkLocal(turno) && await chkSv2()){ msg.textContent='Conferindo no servidor se salvou...'; if(await chkConferirSalvo(turno, chkItensData.map(it=>String(it.id)))){ r={ok:true}; if(typeof logProva==='function') logProva('CHECKLIST_SALVO_CONFERIDO', turno+': sem resposta, mas o servidor tem tudo'); } }
   atualizarBotaoSalvarChk();
   if(r&&r.antes){ msg.textContent='⏰ '+r.erro; msg.style.color='#FFD000'; if(typeof logProva==='function') logProva('CHECKLIST_NAO_SALVOU', turno+': antes do horário'); return; }
+  if(r&&r.rapido){ msg.textContent='⏱ '+r.erro; msg.style.color='#FFD000'; if(typeof logProva==='function') logProva('CHECKLIST_NAO_SALVOU', turno+': antes do tempo mínimo'); return; }
   if(!(r&&r.ok===true)){
     if(typeof logProva==='function') logProva('CHECKLIST_NAO_SALVOU', turno+': '+((r&&r.erro)||'sem conexão'));
     msg.textContent='Não salvou ('+((r&&r.erro)||'sem conexão')+'). Suas respostas continuam aqui — tente de novo.';
@@ -3300,7 +3342,7 @@ async function _salvarChecklist(){
   if(turno==='abertura' && r.atraso && !r.atraso.perdoado){
     if(CHK_SIT) CHK_SIT.atrasosMes=r.atraso.n;
     if(CHK_SIT) CHK_SIT.ultimoAtraso={dia:CHK_SIT.hoje,hora:r.atraso.hora,n:r.atraso.n,oque:'Checklist de abertura'};
-    setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura'), 'Entendi', null), 1600);
+    setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura', !!r.atraso.bloqueia), 'Entendi', null), 1600);
   }
   setTimeout(()=>{ fecharChecklistForm(); carregarStatusChecklist(); carregarChkAbertos(); if(turno==='abertura'){ const c=document.getElementById('cardStartDina'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'}); } },1500);
   return true;
@@ -3395,7 +3437,7 @@ function salvarStartDinaAgora(){
     }
     if(!d||!d.atraso||d.atraso.perdoado) return;
     if(CHK_SIT){ CHK_SIT.atrasosMes=d.atraso.n; CHK_SIT.ultimoAtraso={dia:CHK_SIT.hoje,hora:d.atraso.hora,n:d.atraso.n,oque:'Start Dina'}; }
-    chkMostrarAviso(d.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 START DINA FORA DO HORÁRIO', chkTextoAtraso(d.atraso.n, d.atraso.hora, true, d.atraso.bloqueiaEm, 'Start Dina'), 'Entendi', null);
+    chkMostrarAviso(d.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 START DINA FORA DO HORÁRIO', chkTextoAtraso(d.atraso.n, d.atraso.hora, true, d.atraso.bloqueiaEm, 'Start Dina', !!d.atraso.bloqueia), 'Entendi', null);
   });
   const info=document.getElementById('startSalvoInfo');
   const hora=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
@@ -5238,9 +5280,8 @@ function limpar(){
 const TV_TELAS=[
   ['aviso','⚠️ Aviso ao abrir: fazer o checklist de abertura'],
   ['antes','⏰ Abertura antes do horário ("Ainda não é hora")'],
-  ['atraso1','🚨 1º atraso do mês no horário'],
-  ['atraso2','🚨 2º atraso do mês (última chance)'],
-  ['atraso3','🚨 3º atraso (placar bloqueado amanhã)'],
+  ['atraso1','🚨 Atraso no horário (só aviso)'],
+  ['atraso3','🚨 Atraso que passa do limite (placar bloqueado amanhã)'],
   ['bloq','🔒 Placar bloqueado (pedir desbloqueio)'],
   ['geo','📍 Fora da loja (com o 🆘 pedido ao GDI)'],
   ['apar','📱 Celular aguardando autorização'],
@@ -5270,8 +5311,8 @@ function tvVer(k){
   const u=unidadeAtual||'Loja', agora=new Date().toTimeString().slice(0,5);
   if(k==='aviso'){ const h=document.getElementById('chkAvisoHorario'); if(h) h.innerHTML='⏰ Horário do checklist de abertura e do Start Dina: <b>'+tvJanela()+'</b>.'; document.getElementById('chkAvisoOverlay').style.display='flex'; }
   else if(k==='antes') chkMostrarAviso('⏰ AINDA NÃO É HORA','O checklist de abertura só pode ser feito no horário.<br><br>Horário do checklist: <b>'+tvJanela()+'</b>. Volte no horário certo.','Entendi',null);
-  else if(k.indexOf('atraso')===0){ const n=+k.slice(6); chkMostrarAviso(n>=3?'🚨 PLACAR SERÁ BLOQUEADO':'🚨 FORA DO HORÁRIO', chkTextoAtraso(n,agora,true,''), 'Entendi', null); }
-  else if(k==='bloq'){ document.getElementById('chkBloqTexto').innerHTML='O <b>checklist de abertura</b> do dia <b>ontem</b> foi feito às <b>19h47</b>, fora do horário ('+tvJanela()+').<br><br>Foi o <b>3º atraso do mês</b>. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.'; const bt=document.getElementById('chkBloqBtn'); bt.style.display='block'; bt.disabled=false; document.getElementById('chkBloqStatus').textContent=''; document.getElementById('chkBloqPlacar').style.display='flex'; }
+  else if(k.indexOf('atraso')===0){ const n=+k.slice(6); chkMostrarAviso(n>=3?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(n,agora,true,'','checklist de abertura',n>=3), 'Entendi', null); }
+  else if(k==='bloq'){ document.getElementById('chkBloqTexto').innerHTML='O <b>checklist de abertura</b> do dia <b>ontem</b> foi feito às <b>19h47</b>, fora do horário ('+tvJanela()+').<br><br>Os atrasos do mês passaram do limite. Seu placar só volta a funcionar quando o <b>administrador liberar</b>.'; const bt=document.getElementById('chkBloqBtn'); bt.style.display='block'; bt.disabled=false; document.getElementById('chkBloqStatus').textContent=''; document.getElementById('chkBloqPlacar').style.display='flex'; }
   else if(k==='geo'){ mostrarGeo('fora',{distancia:850,precisao:20}); document.getElementById('excBox').style.display='block'; document.getElementById('geoOverlay').style.display='flex'; }
   else if(k==='apar'||k==='aparNao'){ aplicarAparelho(k==='apar'?'pendente':'recusado'); document.getElementById('aparOverlay').style.display='flex'; try{ clearTimeout(_aparTimer); }catch(e){} }
   else if(k==='pausa'){ let p=document.getElementById('tvPausa'); if(!p){ p=document.createElement('div'); p.id='tvPausa'; p.style.cssText='position:fixed;inset:0;z-index:950;background:#07090E;display:none;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif'; document.body.appendChild(p); }

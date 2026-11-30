@@ -284,8 +284,13 @@ async function carregarOp(redesenhar){ const [m,a]=document.getElementById('mesO
   if(redesenhar!==false&&ABA==='operacao') document.getElementById('conteudo').innerHTML='<div id="carregando">Carregando o mês…</div>';
   try{ const j=await jsonp({action:'dashboardDados',mes:m,ano:a,chave:chave()},90000); if(j&&j.ok){ DD=j; ERRO_DD=''; } else ERRO_DD=(j&&j.erro)||'Não foi possível carregar os números do placar.'; }catch(e){ ERRO_DD=e.message; }
   try{ const g=await jsonp({action:'chkLjRegPainel',chave:chave()},60000); GN=(g&&g.ok)?g:null; }catch(e){ GN=null; } // nota das visitas do GDI (28/11/2026)
+  try{ const t=await jsonp({action:'chkLjTempoRel',chave:chave(),dias:30},60000); CT=(t&&t.ok)?t:null; }catch(e){ CT=null; } // tempo do checklist por loja (28/11/2026)
   if(redesenhar!==false) desenhar(); }
-let GN=null;
+let GN=null, CT=null;
+function chkTempoCard(){ if(!CT) return ''; const ls=(CT.lojas||[]).filter(l=>(l.abertura.vezes||l.fechamento.vezes)&&(!LOJA||LOJA==='__rede__'||l.unidade===LOJA)); if(!ls.length) return '';
+  const c=(x,min)=>!x.vezes?'—':'<b class="'+(x.mediana<min?'vermelho':'')+'">'+x.mediana+' min</b> <span class="sub">('+x.abaixo+'/'+x.vezes+' abaixo de '+min+')</span>';
+  return '<div class="card"><span class="rot">Tempo do checklist por loja</span><div class="sub" style="margin-top:4px">Quanto tempo o gerente levou do abrir ao salvar (mediana dos últimos 30 dias) e quantas vezes ficou abaixo do mínimo da loja. Checklist em 2 ou 3 minutos é clicar sem conferir.</div><div class="tab"><table><tr><th>Loja</th><th>Abertura</th><th>Fechamento</th></tr>'
+    +ls.map(l=>'<tr><td><b>'+esc(l.unidade)+'</b></td><td>'+c(l.abertura,l.minimo.abertura)+'</td><td>'+c(l.fechamento,l.minimo.fechamento)+'</td></tr>').join('')+'</table></div></div>'; }
 function gnDe(u){ return GN?(GN.lojas||[]).find(x=>x.unidade===u)||null:null; }
 function corNota(n){ return n==null?'var(--muted)':n>=85?'var(--green)':n>=70?'var(--gold)':'var(--red)'; }
 function notaGdiCel(u){ const g=gnDe(u); if(!g||!g.ultima) return '—'; const d=g.anterior?Math.round((g.ultima.nota-g.anterior.nota)*10)/10:null;
@@ -385,10 +390,10 @@ function operacao(){
   const X=U||somaDD();
   let h='<div class="grid">'+metasDe(X).map(cartaoMeta).join('')+'</div>';
   h+='<div class="grid">'+kpi('Chamados',N(X.chamados),'meta: zero')+kpi('Cancelamentos',N(X.cancelamentos),'meta: zero')+kpi('Dias com falta de produto',N(X.faltaProdutoSim),'meta: zero')+kpi('Pedidos iFood não confirmados',N(X.pedidosConfirmadosIfood),'meta: zero')+kpi('Motoboys informados',N(X.motoboys),'soma dos dias')+'</div>';
-  if(U) h+=calendario(U)+qualidadeLoja(U);
+  if(U) h+=calendario(U)+qualidadeLoja(U)+chkTempoCard();
   else h+='<div class="card"><span class="rot">Lojas no mês</span><div class="tab"><table><tr><th>Loja</th><th>Placar</th><th class="n">Atrasos</th><th class="n">Fatur. × ritmo</th><th class="n">Google</th><th class="n">iFood</th><th class="n">Chamados</th><th class="n">Cancel.</th><th class="n">Falta (dias)</th><th class="n">Nutri</th><th class="n">Visitas GDI</th>'+(GN?'<th class="n">Nota GDI</th>':'')+'</tr>'
     +DD.unidades.map(u=>{ const d=discDe(u.unidade), q=qualDe(u.unidade), m=metasDe(u)[0], v=((DD.checklistRegional||{}).visitas||{})[u.unidade]||{}, nut=(q.nutri||{}).nota;
-      return '<tr class="clic" onclick="LOJA=\''+u.unidade.replace(/'/g,"\\'")+'\';montarLojas();desenhar()"><td><b>'+esc(u.unidade)+'</b></td><td>'+pctsCel(u.unidade)+'</td><td class="n" style="color:'+(d.atrasos>=2?'var(--red)':'inherit')+'">'+(d.atrasos||0)+'</td><td class="n" style="color:'+(m.pct==null?'var(--muted)':cor(m.pct))+'">'+(m.pct==null?'—':P(m.pct))+'</td><td class="n">'+N(u.google)+'</td><td class="n">'+N(u.ifood)+'</td><td class="n">'+N(u.chamados)+'</td><td class="n">'+N(u.cancelamentos)+'</td><td class="n">'+N(u.faltaProdutoSim)+'</td><td class="n">'+(nut==null?'—':Math.round(nut))+'</td><td class="n">'+(v.count||0)+'</td>'+(GN?'<td class="n">'+notaGdiCel(u.unidade)+'</td>':'')+'</tr>'; }).join('')+'</table></div></div>'+gdiNotasCard();
+      return '<tr class="clic" onclick="LOJA=\''+u.unidade.replace(/'/g,"\\'")+'\';montarLojas();desenhar()"><td><b>'+esc(u.unidade)+'</b></td><td>'+pctsCel(u.unidade)+'</td><td class="n" style="color:'+(d.atrasos>=2?'var(--red)':'inherit')+'">'+(d.atrasos||0)+'</td><td class="n" style="color:'+(m.pct==null?'var(--muted)':cor(m.pct))+'">'+(m.pct==null?'—':P(m.pct))+'</td><td class="n">'+N(u.google)+'</td><td class="n">'+N(u.ifood)+'</td><td class="n">'+N(u.chamados)+'</td><td class="n">'+N(u.cancelamentos)+'</td><td class="n">'+N(u.faltaProdutoSim)+'</td><td class="n">'+(nut==null?'—':Math.round(nut))+'</td><td class="n">'+(v.count||0)+'</td>'+(GN?'<td class="n">'+notaGdiCel(u.unidade)+'</td>':'')+'</tr>'; }).join('')+'</table></div></div>'+gdiNotasCard()+chkTempoCard();
   h+=equipeBloco(U?U.unidade:null);
   return h;
 }
