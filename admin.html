@@ -768,6 +768,12 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
           <button class="action-btn btn-nova" id="alpBtnCopiar" style="display:none" onclick="alpCopiar()">📋 Copiar resultado</button></div>
         <div id="alpTabela" class="table-wrap" style="display:none;margin-bottom:10px"></div>
         <pre id="alpRes" style="display:none;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:0.72rem;background:var(--surface,#111);border:1px solid var(--border);border-radius:8px;padding:10px"></pre>
+        <div id="alpGravBox" style="display:none;margin-top:14px">
+          <div class="section-title" style="font-size:0.95rem">✍️ Gravação no Alpha (porta única)</div>
+          <div style="font-size:0.78rem;color:var(--muted);margin:-2px 0 10px;line-height:1.6">Tudo o que o sistema grava no Alpha passa por aqui. Cada tipo começa <b>desligado</b>. Ligado, só grava quando uma pessoa confirma na tela do projeto (o Sidinei aprova o pedido, a central confirma a etiqueta). O mesmo movimento nunca é gravado duas vezes. O Alpha <b>não deixa cancelar pela API</b>: um erro gravado se corrige à mão no Alpha. Desligar aqui para a gravação na hora.</div>
+          <div class="table-wrap"><table><thead><tr><th>O que grava</th><th>Mexe no estoque?</th><th>Hoje</th><th>Erros (7 dias)</th><th>Situação</th></tr></thead><tbody id="alpGravTab"></tbody></table></div>
+          <details style="margin-top:8px"><summary style="cursor:pointer;font-size:0.8rem;color:var(--muted)">Últimas gravações</summary><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Quando</th><th>Tipo</th><th>Projeto</th><th>Quem confirmou</th><th>Código</th><th>Itens</th><th>Resultado</th></tr></thead><tbody id="alpGravUlt"></tbody></table></div></details>
+        </div>
       </div>
       <div id="estSecao" style="display:none">
         <div class="section-title">📦 Controle de estoque — piloto (Isaac)</div>
@@ -1263,7 +1269,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
       if(!r||r.ok!==true) throw new Error((r&&r.erro)||'Erro'); LOJAS_HOJE=r;
     }
     catch(e){ gt.innerHTML='<tr><td colspan="5" style="color:var(--danger)">⚠ '+e.message+'</td></tr>'; at.innerHTML=''; return; }
-    gglCarregar(); alpCarregar(); estCarregar(); hfCatCarregar();
+    gglCarregar(); alpCarregar(); alpGravCarregar(); estCarregar(); hfCatCarregar();
     gt.innerHTML=LOJAS_HOJE.lojas.map((l,i)=>{ const g=l.geo;
       const coord=g?`${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`:'';
       return `<tr data-u="${escH(l.unidade)}"><td style="font-weight:600;white-space:nowrap">${escH(l.unidade)}</td>
@@ -1475,6 +1481,23 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
         const A=a||{};
         return '<tr><td style="font-weight:600;white-space:nowrap">'+escH(u)+'</td><td style="white-space:nowrap">'+brl(A.liquido)+'</td><td style="white-space:nowrap">'+(p?brl(p.faturamento)+dif(A.liquido,p.faturamento):'<span style="color:var(--muted)">não enviou</span>')+'</td><td style="white-space:nowrap">'+brl(A.bruto)+'</td><td style="white-space:nowrap">'+brl(A.descontos)+'</td><td style="white-space:nowrap">'+brl(A.cortesias)+'</td><td>'+num(A.buffets)+' / '+(p?num(p.buffets):'—')+'</td><td>'+num(A.fichas)+' / '+(p?num(p.fichas):'—')+'</td><td>'+num(A.caipiras)+'</td><td>'+num(A.coqueteis)+'</td><td>'+num(A.chopeLitros)+'</td><td>'+num(A.sucosNaturais)+'</td><td style="white-space:nowrap">'+brl(A.aLaCarte)+'</td></tr>'; }).join('')+'</tbody></table><div style="font-size:0.72rem;color:var(--muted);margin-top:4px">A = Alpha · P = placar do gerente. Líquido = bruto − descontos − cortesias + taxa de entrega.</div>';
     box.style.display='block';
+  }
+  // ── Gravação no Alpha: porta única (01/12/2026, servidor 2026-12-01-b) ──
+  async function alpGravCarregar(){
+    const box=document.getElementById('alpGravBox');
+    let r; try{ r=await admJsonp({action:'alphaGravConfig'}); }catch(e){ return; }
+    if(!r||r.ok!==true||!r.tipos){ box.style.display='none'; return; } // servidor ainda sem esta parte
+    box.style.display='block'; alpGravDesenhar(r);
+  }
+  function alpGravDesenhar(r){
+    const sit={gravado:'<span class="badge ok">gravado</span>',duplicado:'<span class="badge ok">já existia</span>',enviando:'<span class="badge sem">enviando</span>',recusado:'<span class="badge" style="background:var(--danger);color:#fff">recusado</span>',conflito:'<span class="badge" style="background:var(--danger);color:#fff">código repetido</span>',falhou:'<span class="badge" style="background:var(--yellow);color:#000">Alpha fora</span>'};
+    document.getElementById('alpGravTab').innerHTML=r.tipos.map(t=>'<tr><td><b>'+escH(t.nome)+'</b><div style="font-size:0.72rem;color:var(--muted)">'+escH(t.obs)+' Permissão no Alpha: '+escH(t.escopo)+'</div></td><td>'+(t.mexeEstoque?'<span style="color:var(--yellow)">Sim</span>':'Não')+'</td><td>'+t.hoje+'</td><td>'+(t.erros7?'<span style="color:var(--danger)">'+t.erros7+'</span>':'0')+'</td><td style="white-space:nowrap">'+(t.ligado?'<span class="badge ok">ligado</span> <button class="action-btn btn-nova" onclick="alpGravLigar(\''+t.tipo+'\',false)">Desligar</button>':'<span class="badge sem">desligado</span> <button class="action-btn btn-nova" onclick="alpGravLigar(\''+t.tipo+'\',true)">Ligar</button>')+(t.desde?'<div style="font-size:0.7rem;color:var(--muted)">desde '+escH(t.desde)+'</div>':'')+'</td></tr>').join('');
+    document.getElementById('alpGravUlt').innerHTML=r.ultimas.length?r.ultimas.map(u=>'<tr><td style="white-space:nowrap">'+escH(u.quando)+'</td><td>'+escH(u.tipo)+'</td><td>'+escH(u.origem)+'</td><td>'+escH(u.quem)+'</td><td style="font-size:0.72rem">'+escH(u.idExterno)+(u.numero?'<br>nº '+escH(u.numero)+' no Alpha':'')+'</td><td>'+escH(String(u.itens))+'</td><td>'+(sit[u.situacao]||escH(u.situacao))+'<div style="font-size:0.7rem;color:var(--muted)">'+escH(u.mensagem||'')+'</div></td></tr>').join(''):'<tr><td colspan="7" style="color:var(--muted)">Nenhuma gravação ainda.</td></tr>';
+  }
+  async function alpGravLigar(tipo,ligar){
+    if(ligar&&tipo!=='pedidoCompra'&&!confirm('Este tipo mexe no estoque do Alpha na hora e não dá para cancelar pela API. Ligar mesmo assim?')) return;
+    try{ const r=await admPost({action:'alphaGravSalvar',tipo:tipo,ligado:ligar}); alpGravDesenhar(r); showToast(ligar?'Gravação ligada.':'Gravação desligada.','ok'); registrarLog('Gravação no Alpha '+(ligar?'ligada':'desligada')+': '+tipo,'ok'); }
+    catch(e){ showToast('Não salvou: '+e.message,'warn'); }
   }
   function alpCopiar(){
     const t=document.getElementById('alpRes').textContent;
