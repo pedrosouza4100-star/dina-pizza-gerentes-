@@ -55,6 +55,8 @@ dashboards e escala de funcionários das 11 unidades. Leia este arquivo inteiro 
 
 14. **Mensagens para os outros saem junto com o que vai ao ar (Robson, 01/12/2026):** a mensagem de copiar e enviar (gerentes, Sidinei, GDI, RH, equipe) de uma mudança que depende de colar código, atualizar o robô ou publicar telas só vai ao Robson **às 4h05, junto com a publicação** (na mesma tarefa agendada), nunca na hora da entrega. Na entrega vão só o código, o zip e o vídeo para ele aprovar. Mudança simples, que não precisa da publicação das 4h05, pode ir com a mensagem assim que terminar.
 
+15. **Passagem de chat (Robson, 01/12/2026):** a folha `projetos/placar/PASSAGEM.md` no backend é mantida atual a cada entrega; chat longo = avisar o Robson e entregar a mensagem de abertura do chat novo (regra 8 do MAPA).
+
 11. **Nome do cargo:** o gerente regional (Marco) é chamado de **GDI** em todas as telas e mensagens (pedido do Robson em 02/11/2026). Os nomes técnicos (`regional.html`, `/regional`, `regPend*`, `__regional__`) continuam iguais.
 
 ## Visual novo (aprovado pelo Robson em 06/11/2026)
