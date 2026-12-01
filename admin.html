@@ -2019,7 +2019,8 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     if(!tab) return; e.preventDefault(); abrirVista(tab.dataset.v); });
   (function(){ try{ const f=JSON.parse(localStorage.getItem('adm_grupos_fechados')||'[]'); document.querySelectorAll('#admMenu .tab-grupo').forEach(g=>{ if(f.indexOf(g.textContent.replace('▾','').trim())>=0) g.classList.add('fechado'); }); }catch(e){} })();
   if(!EMBED){ try{ history.replaceState({v:'hoje'},'','#hoje'); }catch(e){} }
-  if(EMBED){ setTimeout(async()=>{ const v=(location.hash||'').slice(1)||'hoje'; if(!ADM.hash){ document.documentElement.classList.remove('adm-embed'); return; } await abrirAdmin(); abrirVista(v,{semHist:true}); },0); }
+  if(EMBED){ setTimeout(async()=>{ let v=(location.hash||'').slice(1)||'hoje'; const irAlpha=v==='alpha'; if(irAlpha) v='lojas'; if(!ADM.hash){ document.documentElement.classList.remove('adm-embed'); return; } await abrirAdmin(); abrirVista(v,{semHist:true});
+    if(irAlpha){ let n=0; const t=setInterval(()=>{ const el=document.getElementById('alpSecao'); if((el&&el.style.display==='block')||++n>40){ clearInterval(t); if(el) el.scrollIntoView({block:'start'}); } },250); } },0); } // #alpha = abre direto no card do Sistema Alpha (Admin novo › Sistema e registro, 01/12/2026)
 
   // ── Senhas ──
   async function renderTabela(){
