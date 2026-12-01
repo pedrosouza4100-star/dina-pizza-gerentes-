@@ -12,8 +12,18 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
+<script src="visita.js?v=2"></script>
 <style>
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  /* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  img,svg,video,canvas{max-width:100%}
+  input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+  input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+  input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+  select{max-width:100%}
+  @media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+  /* fim do PADRÃO CELULAR */
   :root,[data-theme="light"]{
     --red:var(--d-red);--red2:var(--d-red-vivo);--gold:var(--d-gold);--dark:var(--d-bg);--bg:var(--d-bg);
     --card:var(--d-card);--surface:var(--d-card-2);--border:var(--d-line);--text:var(--d-text);--muted:var(--d-muted);
@@ -103,6 +113,25 @@
   .gdi-foto.falta{border-color:var(--danger);color:var(--danger)}
   .gdi-prev{width:90px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--border)}
   .gdi-nota{font-size:2.6rem;font-weight:800;color:var(--gold);line-height:1;margin:6px 0}
+  /* 29/11/2026: visita da gestão — nota 1 a 5 por item, blocos com peso (recurso visitaGestao) */
+  .vis-notas{display:flex;gap:6px}
+  .vis-notas button{flex:1;min-width:0;padding:11px 0;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-weight:800;font-size:.95rem;cursor:pointer}
+  .vis-notas button.na{flex:1.3;font-size:.72rem}
+  .vis-notas button.on.n1,.vis-notas button.on.n2{background:var(--danger);border-color:var(--danger);color:#fff}
+  .vis-notas button.on.n3{background:var(--yellow);border-color:var(--yellow);color:#111}
+  .vis-notas button.on.n4,.vis-notas button.on.n5{background:var(--green);border-color:var(--green);color:var(--d-on-cor)}
+  .vis-notas button.on.na{background:var(--muted);border-color:var(--muted);color:var(--d-on-cor)}
+  .vis-ex{display:none;flex-direction:column;gap:8px;margin-top:10px}
+  .vis-ex.show{display:flex}
+  .vis-ex label{font-size:.72rem;color:var(--muted);font-weight:700;text-transform:uppercase}
+  .vis-ex .lin{display:flex;gap:8px}.vis-ex .lin>div{flex:1;min-width:0}
+  .vis-ex input{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.95rem;padding:10px 12px}
+  .item-row.vis-falta{border-color:var(--danger);box-shadow:0 0 0 2px rgba(255,68,68,.35)}
+  .vis-tipo{display:flex;gap:8px}.vis-tipo button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:700;cursor:pointer}
+  .vis-tipo button.on{background:var(--gold);border-color:var(--gold);color:var(--d-on-cor)}
+  .vis-bn{float:right;font-size:.8rem;font-weight:800}
+  #visCam{display:none;position:fixed;inset:0;z-index:1300;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+  #visCam video{max-width:100%;max-height:70vh;border-radius:12px;background:#111}
 </style>
 </head>
 <body>
@@ -116,6 +145,7 @@
   <div id="excBox" style="display:none;margin-bottom:16px"></div>
   <div id="plcBox" style="display:none;margin-bottom:16px"></div>
   <div id="corrBox" style="display:none;margin-bottom:16px"></div>
+  <div id="visRankBox" style="display:none;margin-bottom:16px"></div>
   <div class="card">
     <div class="sel-label">Selecione a unidade</div>
     <select id="selUnidade" onchange="document.getElementById('btnIniciar').disabled=!this.value">
@@ -139,6 +169,7 @@
   <button class="btn btn-secondary" onclick="trocarLoja()">← Escolher outra loja</button>
 </div></div>
 
+<div id="visCam"><video id="visCamV" playsinline autoplay muted></video><div style="display:flex;gap:10px;width:100%;max-width:420px"><button class="btn" onclick="visCamBater()">📷 Tirar a foto</button><button class="btn btn-secondary" onclick="visCamFechar()">Cancelar</button></div></div>
 <input type="file" id="gdiFotoInput" accept="image/*" capture="environment" style="display:none" onchange="gdiFotoEscolhida(this)">
 <div class="progresso" id="progresso" style="display:none">
   <div class="progresso-txt" id="progressoTxt">0 de 0 itens</div>
@@ -214,6 +245,7 @@ async function carregarItens(u){
     if((await recursos()).includes('regionalItens')){
       const r=await jsonp({action:'regItens'},20000);
       if(r&&r.ok&&Array.isArray(r.secoes)){
+        VIS_BLOCOS=Array.isArray(r.blocos)?r.blocos:null;
         SECOES=r.secoes.map(s=>({cat:s.secao,itens:s.itens.filter(it=>!(it.lojasExcluidas||[]).includes(u)).map(it=>({id:it.id,label:it.item,tipo:it.tipo,peso:it.peso,critico:!!it.critico}))})).filter(s=>s.itens.length);
         return;
       }
@@ -353,6 +385,7 @@ window.addEventListener('DOMContentLoaded', ()=>{
   try{ const n=localStorage.getItem('dina_regional_nome'); if(n) document.getElementById('nomeRegional').value=n; }catch(e){}
   recursos();
   carregarCorrecoes();
+  visCarregarRanking();
   carregarExcecoes(); setInterval(carregarExcecoes, 60000);
   carregarCancelados(); setInterval(carregarCancelados, 60000);
   carregarAlertasEquipe(); setInterval(carregarAlertasEquipe, 60000);
@@ -517,6 +550,8 @@ async function iniciarChecklist(){
   main.innerHTML='<div class="loading">⏳ Carregando o checklist e as pendências da última visita...</div>';
   await carregarItens(unidadeAtual);
   await gdiCarregar(unidadeAtual);
+  VIS.on=!!(VIS_BLOCOS&&(await recursos()).includes('visitaGestao')); VIS.notas={}; VIS.fotos={}; VIS.tipo=''; VIS.gerente='';
+  VIS.fichaOn=VIS.on&&(await recursos()).includes('fichaLoja'); VIS.ficha=null; VIS.comb=[{texto:'',prazo:visHojeMais(7)}]; if(VIS.fichaOn) visFichaCarregar(unidadeAtual);
   carregarPendencias();
 }
 
@@ -542,6 +577,7 @@ function renderTudo(){
   const dataVisitaFmt=`${agoraVisita.getDate().toString().padStart(2,'0')}/${(agoraVisita.getMonth()+1).toString().padStart(2,'0')}/${agoraVisita.getFullYear()}`;
   html+=`<div class="card"><div class="sel-label">Visitando</div><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><div style="font-size:1.1rem;font-weight:700">${unidadeAtual}</div><div style="font-size:0.85rem;color:var(--gold);font-weight:700">📅 ${dataVisitaFmt}</div></div></div>`;
 
+  if(VIS.on) html+=visDadosHtml();
   if(pendencias.length>0){
     html+='<div class="card"><div class="sel-label">⚠️ Pendências da visita anterior ('+pendencias.length+')</div>';
     pendencias.forEach(p=>{
@@ -561,6 +597,7 @@ function renderTudo(){
   }
 
   SECOES.forEach(secao=>{
+    if(VIS.on){ html+=visSecaoHtml(secao); return; }
     html+=`<div class="card categoria"><div class="categoria-titulo">${esc(secao.cat)}</div>`;
     secao.itens.forEach(item=>{
       const id=item.id;
@@ -596,6 +633,7 @@ function renderTudo(){
   });
 
   if(GDI.on) html+='<div id="gdiAvBox"></div>';
+  if(VIS.on&&VIS.fichaOn) html+=visCombHtml();
   html+='<div class="card"><div class="sel-label">Observações gerais da visita</div><textarea id="obsGeral" placeholder="Observações adicionais sobre a visita..."></textarea></div>';
   html+='<div class="msg ok" id="msgOk">'+(TREINO?'🎓 Modo teste: o checklist ficaria assim. Nada foi gravado e nenhum gerente foi avisado.':'✅ Checklist enviado com sucesso!')+'</div>';
   html+='<div class="msg err" id="msgErr"></div>';
@@ -648,6 +686,7 @@ function totalItens(){
 }
 
 function tudoValido(){
+  if(VIS.on) return !visErro();
   // Todas as pendências precisam de resposta
   for(const p of pendencias){
     if(respostasPendencias[p.itemId]===undefined) return false;
@@ -675,12 +714,14 @@ function atualizarProgresso(){
     }
   }
   const total=totalItens();
+  if(VIS.on){ visProgresso(); return; }
   const nt=GDI.on?gdiNotaCliente():null;
   document.getElementById('progressoTxt').innerHTML=`<strong>${respondidos}</strong> de ${total} itens`+(nt&&nt.total?` · nota <strong>${String(nt.nota).replace('.',',')}</strong>`:'');
   document.getElementById('btnEnviar').disabled=!tudoValido();
 }
 
 async function enviarChecklist(){
+  if(VIS.on){ const er=visErro(); if(er){ VIS.tentou=true; renderVisErro(); alert(er); return; } }
   if(GDI.on&&gdiAvErro()){ GDI.tentou=true; gdiRenderAv(); alert(gdiAvErro()); return; }
   if(!tudoValido()) return;
   const btn=document.getElementById('btnEnviar');
@@ -694,6 +735,7 @@ async function enviarChecklist(){
       const id=item.id;
       const r=respostasItens[id];
       const lbl=secao.cat+' > '+item.label;
+      if(VIS.on&&item.tipo!=='numero'){ itensPayload.push(visItemPayload(item,lbl)); return; }
       if(r.status==='numero'){
         itensPayload.push({itemId:id,itemLabel:lbl,status:'numero',valor:r.valor,observacao:'',sugestao:''});
       } else {
@@ -718,6 +760,8 @@ async function enviarChecklist(){
     itens:itensPayload,
     resolucoes:resolucoesPayload
   };
+  if(VIS.on){ payload.visita2=true; payload.chave=chaveGestao(); payload.tipoVisita=VIS.tipo; payload.gerenteTurno=VIS.gerente; }
+  if(VIS.fichaOn) payload.combinados=VIS.comb.filter(c=>(c.texto||'').trim()).map(c=>({texto:c.texto.trim(),prazo:visBr(c.prazo)}));
   if(GDI.on) payload.avulsosNovos=GDI.novos.map(n=>({texto:n.texto,peso:n.peso,resp:n.resp,sugerir:!!n.sugerir,obs:n.obs||'',sugestao:n.sugestao||'',foto:GDI.fotos[n.k]?{base64:GDI.fotos[n.k].base64,tipo:'image/jpeg'}:null}));
   const notaPrev=GDI.on?gdiNotaCliente():null;
 
@@ -735,6 +779,7 @@ async function enviarChecklist(){
       btn.disabled=false;btn.textContent='Enviar Checklist';
       return;
     }
+    if(VIS.on){ visResultado(respJson); window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'}); btn.textContent='✅ Enviado'; return; }
     const nt=(respJson&&respJson.nota!=null)?respJson:notaPrev;
     if(GDI.on&&nt&&nt.total){ const mo=document.getElementById('msgOk');
       mo.innerHTML=(TREINO?'🎓 Modo teste: nada foi gravado e nenhum gerente foi avisado.':'✅ Checklist enviado com sucesso!')+'<div style="margin-top:10px;font-size:0.8rem;color:var(--muted);text-transform:uppercase;font-weight:800">Nota da visita · '+esc(unidadeAtual)+'</div><div class="gdi-nota">'+String(nt.nota).replace('.',',')+' <span style="font-size:1rem;color:var(--muted)">de 100</span></div>'+
@@ -840,6 +885,216 @@ function gdiNotaCliente(){
   let nota=total?Math.round(pontos/total*1000)/10:0, teto=false; if(criticosNao.length&&nota>50){ nota=50; teto=true; }
   return {nota,pontos,total,nc,criticosNao,teto};
 }
+</script>
+<script>
+// ════════ Visita da gestão (29/11/2026, servidor 2026-11-30-a, recurso visitaGestao) ════════
+// Itens com nota 1 a 5 (ou N/A) por bloco com peso; nota 1–2 = ponto a corrigir (o que encontrou, o que fazer, responsável, prazo).
+// Item crítico com nota 1–2 zera o bloco. A nota da tela é só a prévia; a do servidor é a que vale. Depois de enviada não muda.
+let VIS_BLOCOS=null;
+let VIS={on:false,notas:{},fotos:{},tipo:'',gerente:'',tentou:false,rank:null};
+function visHojeMais(d){ const x=new Date(); x.setDate(x.getDate()+d); return x.toISOString().slice(0,10); }
+function visBr(iso){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m?m[3]+'/'+m[2]+'/'+m[1]:''; }
+function visDadosHtml(){
+  return (VIS.fichaOn?'<div class="card" id="visFichaBox">'+visFichaHtml()+'</div>':'')+'<div class="card" id="visDados"><div class="sel-label">Dados da visita</div>'+
+    '<div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Quem visitou: <b style="color:var(--text)">'+esc(nomeRegionalAtual||'—')+'</b></div>'+
+    '<div class="vis-tipo"><button id="visTipo_surpresa" class="'+(VIS.tipo==='surpresa'?'on':'')+'" onclick="visTipo(\'surpresa\')">🤫 Surpresa</button><button id="visTipo_anunciada" class="'+(VIS.tipo==='anunciada'?'on':'')+'" onclick="visTipo(\'anunciada\')">📣 Anunciada</button></div>'+
+    '<div style="height:10px"></div><div class="sel-label" style="font-size:.72rem">Gerente do turno</div><input type="text" id="visGerente" placeholder="Nome de quem estava no turno" value="'+esc(VIS.gerente)+'" oninput="VIS.gerente=this.value;atualizarProgresso()">'+
+    '<div style="font-size:.78rem;color:var(--muted);margin-top:10px;line-height:1.45">Nota de cada item: <b>5</b> ótimo · <b>4</b> bom · <b>3</b> regular · <b>2</b> ruim · <b>1</b> péssimo. Nota <b>1 ou 2</b> vira <b>ponto a corrigir</b>, com prazo. Item <span class="gdi-crit" style="margin:0">CRÍTICO</span> com nota 1 ou 2 <b>zera o bloco</b>.</div></div>';
+}
+function visTipo(t){ VIS.tipo=t; ['surpresa','anunciada'].forEach(x=>{ const b=document.getElementById('visTipo_'+x); if(b) b.classList.toggle('on',x===t); }); atualizarProgresso(); }
+function visBloco(nome){ return (VIS_BLOCOS||[]).find(b=>b.nome===nome)||null; }
+function visSecaoHtml(secao){
+  const b=visBloco(secao.cat), ix=SECOES.indexOf(secao);
+  let h='<div class="card categoria"><div class="categoria-titulo">'+esc(secao.cat)+(b?'<span style="font-size:.72rem;color:var(--muted);font-weight:700"> · peso '+b.peso+'</span>':'')+'<span class="vis-bn" id="visBn_'+ix+'"></span></div>';
+  secao.itens.forEach(item=>{
+    const id=item.id, lbl=esc(item.label);
+    if(item.tipo==='numero'){
+      h+=`<div class="item-row" data-itemid="${id}"><div class="item-nome">${lbl}</div><input type="number" inputmode="numeric" min="0" placeholder="0" id="num_${id}" oninput="marcarNumero('${id}')" style="width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:1rem;padding:10px 14px"></div>`;
+      return;
+    }
+    const n=VIS.notas[id]||{};
+    h+=`<div class="item-row" data-itemid="${id}" id="visRow_${id}">
+      <div class="item-nome">${lbl}${item.critico?'<span class="gdi-crit">CRÍTICO</span>':''}${item.peso&&item.peso!==3?`<span class="gdi-peso">peso ${item.peso}</span>`:''}</div>
+      <div class="vis-notas">${[1,2,3,4,5].map(v=>`<button class="n${v}${n.nota===v?' on':''}" onclick="visNota('${id}',${v})">${v}</button>`).join('')}<button class="na${n.nota==='na'?' on':''}" onclick="visNota('${id}','na')">N/A</button></div>
+      <div class="vis-ex${(n.nota!=null&&n.nota!=='na'&&n.nota<=2)||n.aberto?' show':''}" id="visEx_${id}">${visExHtml(id)}</div>
+      ${typeof n.nota==='number'&&n.nota>2&&!n.aberto?`<button class="gdi-link" onclick="visAbrirObs('${id}')">+ observação ou foto</button>`:''}
+      ${GDI.on?`<div id="gdiTirar_${id}">${gdiTirarHtml(id)}</div>`:''}
+    </div>`;
+  });
+  return h+'</div>';
+}
+function visExHtml(id){
+  const n=VIS.notas[id]||{}, ponto=typeof n.nota==='number'&&n.nota<=2, f=VIS.fotos[id];
+  let h='<div><label>'+(ponto?'O que encontrou':'Observação (opcional)')+'</label><textarea placeholder="'+(ponto?'O que está errado?':'Algo a registrar sobre este item')+'" oninput="visCampo(\''+id+'\',\'obs\',this.value)">'+esc(n.obs||'')+'</textarea></div>';
+  if(ponto){
+    h+='<div><label>O que o gerente deve fazer</label><textarea placeholder="Como corrigir" oninput="visCampo(\''+id+'\',\'fazer\',this.value)">'+esc(n.fazer||'')+'</textarea></div>'+
+      '<div class="lin"><div><label>Responsável</label><input type="text" value="'+esc(n.resp==null?'Gerente da loja':n.resp)+'" oninput="visCampo(\''+id+'\',\'resp\',this.value)"></div>'+
+      '<div><label>Prazo</label><input type="date" min="'+visHojeMais(0)+'" value="'+esc(n.prazo||'')+'" onchange="visCampo(\''+id+'\',\'prazo\',this.value)"></div></div>';
+  }
+  h+=f?'<div style="display:flex;gap:10px;align-items:center"><img class="gdi-prev" src="'+f.url+'"><button class="gdi-foto" style="width:auto" onclick="visCamAbrir(\''+id+'\')">📷 Trocar foto</button><button class="gdi-link" onclick="visTirarFoto(\''+id+'\')">✖ tirar</button></div>':'<button class="gdi-foto" onclick="visCamAbrir(\''+id+'\')">📷 Tirar foto'+(ponto?' (recomendado)':' (opcional)')+'</button>';
+  return h;
+}
+function visRedesenhaItem(id){
+  const row=document.getElementById('visRow_'+id); if(!row) return;
+  const sec=SECOES.find(s=>s.itens.some(it=>it.id===id)); const tmp=document.createElement('div'); tmp.innerHTML=visSecaoHtml({cat:sec.cat,itens:sec.itens.filter(it=>it.id===id)});
+  const novo=tmp.querySelector('#visRow_'+CSS.escape(id)); if(novo){ if(VIS.tentou&&visItemErro(sec.itens.find(it=>it.id===id))) novo.classList.add('vis-falta'); row.replaceWith(novo); }
+}
+function visNota(id,v){
+  const n=VIS.notas[id]=VIS.notas[id]||{}; n.nota=v;
+  if(typeof v==='number'&&v<=2){ if(!n.prazo) n.prazo=visHojeMais(3); if(n.resp==null) n.resp='Gerente da loja'; }
+  visRedesenhaItem(id); atualizarProgresso();
+}
+function visAbrirObs(id){ (VIS.notas[id]=VIS.notas[id]||{}).aberto=true; visRedesenhaItem(id); }
+function visCampo(id,c,v){ (VIS.notas[id]=VIS.notas[id]||{})[c]=v; atualizarProgresso(); }
+function visTirarFoto(id){ delete VIS.fotos[id]; visRedesenhaItem(id); }
+function visItemErro(item){
+  if(item.tipo==='numero'){ const r=respostasItens[item.id]; return r&&r.status?'':'Preencha: '+item.label; }
+  const n=VIS.notas[item.id]; if(!n||n.nota==null) return 'Dê a nota (1 a 5 ou N/A): '+item.label;
+  if(typeof n.nota==='number'&&n.nota<=2){
+    if((n.obs||'').trim().length<5) return 'Escreva o que encontrou: '+item.label;
+    if((n.fazer||'').trim().length<5) return 'Escreva o que o gerente deve fazer: '+item.label;
+    if(!n.prazo||n.prazo<visHojeMais(0)) return 'Escolha o prazo (hoje ou depois): '+item.label;
+  }
+  return '';
+}
+function visErro(){
+  if(!VIS.tipo) return 'Marque se a visita foi surpresa ou anunciada.';
+  if((VIS.gerente||'').trim().length<2) return 'Escreva o nome do gerente do turno.';
+  for(const p of pendencias) if(respostasPendencias[p.itemId]===undefined) return 'Responda as pendências da visita anterior: '+p.itemLabel;
+  for(const s of SECOES) for(const it of s.itens){ const e=visItemErro(it); if(e) return e; }
+  if(VIS.fichaOn){ const cs=VIS.comb.filter(c=>(c.texto||'').trim()); if(!cs.length) return 'Escreva pelo menos 1 combinado com o gerente sobre os números da loja.';
+    for(const c of cs){ if(c.texto.trim().length<10) return 'Escreva o combinado com mais detalhe (mínimo 10 letras).'; if(!c.prazo||c.prazo<visHojeMais(0)) return 'Escolha o prazo do combinado (hoje ou depois).'; } }
+  return '';
+}
+function renderVisErro(){
+  let primeiro=null;
+  if(!VIS.tipo||(VIS.gerente||'').trim().length<2) primeiro=document.getElementById('visDados');
+  const cb=document.getElementById('visComb'); if(cb){ const er=VIS.fichaOn&&/combinado/.test(visErro()||''); cb.classList.toggle('vis-falta',!!er); if(er&&!primeiro) primeiro=cb; }
+  SECOES.forEach(s=>s.itens.forEach(it=>{ const row=document.querySelector('.item-row[data-itemid="'+it.id+'"]'); if(!row) return; const e=visItemErro(it); row.classList.toggle('vis-falta',!!e); if(e&&!primeiro) primeiro=row; }));
+  if(primeiro) primeiro.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function visNotaCliente(){
+  const por={}; (VIS_BLOCOS||[]).forEach(b=>por[b.nome]={nome:b.nome,peso:b.peso,soma:0,max:0,zerado:false,criticos:[]});
+  SECOES.forEach(s=>s.itens.forEach(it=>{ const n=VIS.notas[it.id]; if(!n||typeof n.nota!=='number') return; const b=por[s.cat]; if(!b) return; const p=it.peso||3;
+    b.soma+=n.nota*p; b.max+=5*p; if(it.critico&&n.nota<=2){ b.zerado=true; b.criticos.push(it.label); } }));
+  let soma=0,pesos=0; const criticos=[];
+  const blocos=(VIS_BLOCOS||[]).map(bb=>{ const b=por[bb.nome], pct=b.max?(b.zerado?0:Math.round(b.soma/b.max*1000)/10):null; if(pct!=null&&b.peso>0){ soma+=pct*b.peso; pesos+=b.peso; } b.criticos.forEach(c=>criticos.push(b.nome+': '+c)); return {nome:b.nome,peso:b.peso,nota:pct,zerado:b.zerado,criticos:b.criticos}; });
+  return {nota:pesos?Math.round(soma/pesos*10)/10:0,blocos,criticos,tem:pesos>0};
+}
+function visProgresso(){
+  let resp=0,total=0; SECOES.forEach(s=>s.itens.forEach(it=>{ total++; if(it.tipo==='numero'){ const r=respostasItens[it.id]; if(r&&r.status) resp++; } else if(VIS.notas[it.id]&&VIS.notas[it.id].nota!=null) resp++; }));
+  const nt=visNotaCliente();
+  nt.blocos.forEach((b,i)=>{ const ix=SECOES.findIndex(s=>s.cat===b.nome), el=ix>=0?document.getElementById('visBn_'+ix):null; if(el){ el.textContent=b.nota==null?'':(b.zerado?'🚨 0':VISITA.num(b.nota)); el.className='vis-bn vis-faixa-'+(b.nota==null?'':VISITA.faixa(b.nota)); } });
+  document.getElementById('progressoTxt').innerHTML='<strong>'+resp+'</strong> de '+total+' itens'+(nt.tem?' · nota <strong class="vis-faixa-'+VISITA.faixa(nt.nota)+'">'+VISITA.num(nt.nota)+'</strong>':'');
+  document.getElementById('btnEnviar').disabled=false; // com algo faltando, o botão mostra o que falta
+}
+function visItemPayload(item,lbl){
+  const n=VIS.notas[item.id]||{}, o={itemId:item.id,itemLabel:lbl,nota:n.nota,observacao:(n.obs||'').trim(),sugestao:'',responsavel:'',prazo:''};
+  if(typeof n.nota==='number'&&n.nota<=2){ o.sugestao=(n.fazer||'').trim(); o.responsavel=(n.resp||'').trim()||'Gerente da loja'; o.prazo=visBr(n.prazo); }
+  if(VIS.fotos[item.id]) o.fotoVisita={base64:VIS.fotos[item.id].base64};
+  return o;
+}
+// resultado: nota, blocos, críticos, ciência e documento para assinatura
+let VIS_ULTIMA=null;
+function visResultado(r){
+  const loc=visNotaCliente(), teste=!r||r.teste||r.nota==null;
+  const nota=teste?loc.nota:r.nota, blocos=teste?loc.blocos:r.blocos, criticos=teste?loc.criticos:(r.criticos||[]);
+  VIS_ULTIMA={id:r&&r.id,teste};
+  const mo=document.getElementById('msgOk'), fx=VISITA.faixa(nota);
+  mo.style.textAlign='left';
+  mo.innerHTML=(teste&&TREINO?'🎓 Modo teste: nada foi gravado e nenhum gerente foi avisado.':'✅ Visita enviada.')+
+    '<div style="margin-top:10px;font-size:.8rem;color:var(--muted);text-transform:uppercase;font-weight:800">Nota da visita · '+esc(unidadeAtual)+'</div>'+
+    '<div class="vis-nota vis-faixa-'+fx+'">'+VISITA.num(nota)+' <span style="font-size:1rem;color:var(--muted)">de 100 '+VISITA.bola(fx)+'</span></div>'+
+    (criticos.length?'<div class="vis-crit">🚨 Item crítico fora do padrão (bloco zerado):<br>'+criticos.map(esc).join('<br>')+'</div>':'')+
+    '<div class="vis-blocos">'+blocos.map(b=>'<div class="vis-bloco vis-bg-'+(b.nota==null?'':VISITA.faixa(b.nota))+'"><b>'+esc(b.nome)+'</b><span class="vis-faixa-'+(b.nota==null?'':VISITA.faixa(b.nota))+'">'+(b.nota==null?'—':VISITA.num(b.nota))+'</span><small>peso '+b.peso+'</small></div>').join('')+'</div>'+
+    '<div style="font-size:.82rem;color:var(--d-text2);font-weight:400;line-height:1.45">O gerente abre a visita no placar e confirma em <b>"Li e estou ciente"</b> com a senha dele. Se não der ciência em 24 h, o placar dele trava até dar. A visita não pode mais ser alterada.</div>'+
+    '<button class="vis-btn sec" onclick="visImprimirUltima()">🖨️ Imprimir para assinatura</button>';
+  mo.style.display='block';
+}
+async function visImprimirUltima(){
+  if(VIS_ULTIMA&&VIS_ULTIMA.id&&!VIS_ULTIMA.teste){
+    try{ const r=await jsonp({action:'visitaDetalhe',chave:chaveGestao(),id:VIS_ULTIMA.id},20000); if(r&&r.ok){ VISITA.imprimir(r.visita,r.faixas); return; } }catch(e){}
+  }
+  // modo teste ou sem resposta: monta pelo que está na tela
+  const loc=visNotaCliente(), agora=new Date(), itens=[];
+  SECOES.forEach(s=>s.itens.forEach(it=>{ if(it.tipo==='numero') return; const n=VIS.notas[it.id]||{}; itens.push({bloco:s.cat,item:it.label,nota:n.nota,critico:!!it.critico,obs:n.obs||'',fazer:n.fazer||'',responsavel:n.resp||'',prazo:visBr(n.prazo)}); }));
+  if(VIS.fichaOn) VIS.comb.filter(c=>(c.texto||'').trim()).forEach(c=>itens.push({bloco:'Números da loja',item:c.texto.trim(),combinado:true,prazo:visBr(c.prazo)}));
+  VISITA.imprimir({unidade:unidadeAtual,dia:agora.toLocaleDateString('pt-BR'),hora:agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),visitante:nomeRegionalAtual,tipo:VIS.tipo,gerenteTurno:VIS.gerente,nota:loc.nota,blocos:loc.blocos,criticos:loc.criticos,itens,obs:(document.getElementById('obsGeral')||{}).value||'',ciencia:'pendente'});
+}
+// ranking (GDI e gestão veem todas as lojas e o detalhe de todas)
+async function visCarregarRanking(){
+  try{
+    if(!(await recursos()).includes('visitaGestao')) return;
+    for(let i=0;i<120 && (document.getElementById('gGuard')||document.getElementById('gGuardCss')); i++) await new Promise(r=>setTimeout(r,500));
+    const r=await jsonp({action:'visitaRanking',chave:chaveGestao()},20000); if(!r||!r.ok) return;
+    VIS.rank=r; try{ document.querySelector('.hdr-tit b').textContent='Visita às lojas'; document.title='Visita às lojas — Dina Pizza'; }catch(e){}
+    const box=document.getElementById('visRankBox');
+    box.innerHTML='<div class="card"><div class="sel-label">🏆 Ranking das visitas</div><div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Toque na loja para ver as visitas e o detalhe.</div>'+VISITA.rankingHtml(r.ranking,{tudo:true,aoClicar:'visAbrirLoja'})+'</div>';
+    box.style.display='block';
+  }catch(e){}
+}
+function visAbrirLoja(u){
+  const l=((VIS.rank&&VIS.rank.ultimas)||[]).filter(v=>v.unidade===u);
+  VISITA.modal('<div class="sel-label" style="margin-top:4px">'+esc(u)+' · visitas</div>'+(l.length?l.map(v=>'<div class="corr" style="cursor:pointer" onclick="visAbrirVisita(\''+v.id+'\')"><div style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(v.dia)+' '+esc(v.hora)+' · '+esc(v.visitante)+'</b><b class="vis-faixa-'+v.faixa+'">'+VISITA.num(v.nota)+'</b></div><div style="font-size:.75rem;color:var(--muted);margin-top:4px">'+(v.tipo==='surpresa'?'Surpresa':'Anunciada')+' · gerente '+esc(v.gerenteTurno)+' · '+(v.ciencia==='ciente'?'✅ ciência '+esc(v.cienciaEm):'⏳ sem ciência há '+v.horasPendente+' h')+'</div></div>').join(''):'<div style="color:var(--muted)">Sem visitas.</div>'));
+}
+async function visAbrirVisita(id){
+  VISITA.modal('<div class="loading">Carregando a visita...</div>');
+  try{ const r=await jsonp({action:'visitaDetalhe',chave:chaveGestao(),id},20000); if(!r||!r.ok) throw new Error((r&&r.erro)||'sem resposta');
+    window._visAberta=r; VISITA.modal(VISITA.detalheHtml(r.visita,r.faixas)+'<button class="vis-btn sec" onclick="VISITA.imprimir(_visAberta.visita,_visAberta.faixas)">🖨️ Imprimir para assinatura</button>');
+  }catch(e){ VISITA.modal('<div style="color:var(--danger)">Não abriu: '+esc(e.message)+'</div>'); }
+}
+// câmera ao vivo (só câmera; sem galeria)
+let _visCamPara='', _visCamStream=null;
+async function visCamAbrir(id){
+  _visCamPara=id;
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ gdiFotoPara='vis:'+id; const i=document.getElementById('gdiFotoInput'); i.value=''; i.click(); return; }
+  try{ _visCamStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}); }
+  catch(e){ alert('Não consegui abrir a câmera. Permita a câmera para este site e tente de novo.'); return; }
+  const v=document.getElementById('visCamV'); v.srcObject=_visCamStream; document.getElementById('visCam').style.display='flex';
+}
+function visCamFechar(){ try{ (_visCamStream&&_visCamStream.getTracks()||[]).forEach(t=>t.stop()); }catch(e){} _visCamStream=null; document.getElementById('visCam').style.display='none'; }
+function visCamBater(){ const v=document.getElementById('visCamV'); if(!v.videoWidth) return; visGuardarFoto(_visCamPara,v,v.videoWidth,v.videoHeight); visCamFechar(); }
+function visGuardarFoto(id,src,w,h){
+  const max=1024, z=Math.min(1,max/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.round(w*z); c.height=Math.round(h*z);
+  const g=c.getContext('2d'); g.drawImage(src,0,0,c.width,c.height); g.fillStyle='rgba(0,0,0,0.55)'; g.fillRect(0,c.height-30,c.width,30); g.fillStyle='#fff'; g.font='bold 16px Arial';
+  g.fillText(unidadeAtual+' · visita · '+new Date().toLocaleString('pt-BR'),10,c.height-10);
+  const url=c.toDataURL('image/jpeg',0.62); VIS.fotos[id]={url,base64:url.split(',')[1]}; visRedesenhaItem(id);
+}
+// celular sem câmera ao vivo: usa a câmera do sistema (o mesmo campo dos avulsos)
+const _gdiFotoEscolhidaAntes=gdiFotoEscolhida;
+gdiFotoEscolhida=function(inp){
+  if(!/^vis:/.test(gdiFotoPara||'')) return _gdiFotoEscolhidaAntes(inp);
+  const id=gdiFotoPara.slice(4), f=inp.files&&inp.files[0]; gdiFotoPara=''; if(!f) return;
+  const rd=new FileReader(); rd.onload=()=>{ const img=new Image(); img.onload=()=>visGuardarFoto(id,img,img.width,img.height); img.src=rd.result; }; rd.readAsDataURL(f);
+};
+</script>
+<script>
+// ════════ Ficha da loja e combinados sobre os números (30/11/2026, servidor 2026-11-30-b, recurso fichaLoja) ════════
+async function visFichaCarregar(u){
+  try{ const r=await jsonp({action:'visitaFicha',chave:chaveGestao(),unidade:u,nome:nomeRegionalAtual||''},25000); if(u!==unidadeAtual) return; VIS.ficha=r&&r.ok?r:{erro:(r&&r.erro)||'sem resposta'}; }
+  catch(e){ VIS.ficha={erro:e.message}; }
+  const b=document.getElementById('visFichaBox'); if(b) b.innerHTML=visFichaHtml();
+}
+function visFichaHtml(){
+  const f=VIS.ficha, bola={verde:'🟢',amarelo:'🟡',vermelho:'🔴',cinza:'⚪'};
+  let h='<div class="sel-label">📊 Números da loja para conversar com o gerente</div>';
+  if(!f) return h+'<div class="loading" style="padding:10px 0">Buscando os números da loja...</div>';
+  if(f.erro) return h+'<div style="font-size:.82rem;color:var(--muted)">Não consegui buscar os números agora ('+esc(f.erro)+'). Veja em Números › ficha da loja.</div>';
+  h+='<details open><summary style="cursor:pointer;font-size:.8rem;color:var(--muted);margin-bottom:6px">Gerente: <b style="color:var(--text)">'+esc(f.gerente)+'</b> · toque para fechar</summary>';
+  (f.areas||[]).forEach(a=>{ h+='<div class="vis-sec">'+esc(a.area)+'</div>'+a.itens.map(it=>'<div style="font-size:.84rem;line-height:1.4;padding:4px 0;white-space:pre-line">'+(bola[it.cor]||'•')+' '+esc(it.txt)+'</div>').join(''); });
+  if((f.cobrar||[]).length) h+='<div style="background:rgba(255,208,0,.10);border:1px solid var(--gold);border-radius:10px;padding:10px 12px;margin-top:10px"><div style="font-weight:800;font-size:.85rem;color:var(--gold);margin-bottom:4px">👉 Para cobrar hoje</div>'+f.cobrar.map((t,i)=>'<div style="font-size:.84rem;line-height:1.45;margin-top:4px">'+(i+1)+') '+esc(t)+'</div>').join('')+'</div>';
+  if((f.combinados||[]).length) h+='<div class="vis-sec">Combinados das visitas anteriores</div>'+f.combinados.map(c=>'<div style="font-size:.82rem;padding:3px 0">'+(c.situacao==='resolvida'?'✅':(c.vencido?'🔴':'⏳'))+' '+esc(c.texto)+' <span style="color:var(--muted)">(prazo '+esc(c.prazo)+')</span></div>').join('');
+  return h+'</details>';
+}
+function visCombHtml(){
+  return '<div class="card" id="visComb"><div class="sel-label">🎯 O que você combinou com o gerente sobre os números</div>'+
+    '<div style="font-size:.78rem;color:var(--muted);margin-bottom:8px;line-height:1.45">Pelo menos 1 combinado, com prazo. Vira correção no placar do gerente e volta na próxima ficha para ver se foi cumprido.</div>'+
+    VIS.comb.map((c,i)=>'<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--border)"><textarea placeholder="Ex.: pedir avaliação do Google em todas as mesas, 3 por dia" oninput="VIS.comb['+i+'].texto=this.value">'+esc(c.texto)+'</textarea>'+
+      '<div style="display:flex;gap:8px;align-items:center"><span style="font-size:.75rem;color:var(--muted);font-weight:700">PRAZO</span><input type="date" min="'+visHojeMais(0)+'" value="'+esc(c.prazo)+'" onchange="VIS.comb['+i+'].prazo=this.value" style="flex:1;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:16px;padding:10px 12px">'+
+      (VIS.comb.length>1?'<button class="gdi-link" onclick="VIS.comb.splice('+i+',1);visCombRedesenha()">✖</button>':'')+'</div></div>').join('')+
+    (VIS.comb.length<3?'<button class="gdi-foto" onclick="VIS.comb.push({texto:\'\',prazo:visHojeMais(7)});visCombRedesenha()">+ Outro combinado</button>':'')+'</div>';
+}
+function visCombRedesenha(){ const b=document.getElementById('visComb'); if(!b) return; const t=document.createElement('div'); t.innerHTML=visCombHtml(); b.replaceWith(t.firstChild); }
 </script>
 <script src="atualizador.js?v=2"></script>
 </body>

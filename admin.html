@@ -15,6 +15,15 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@700&display=swap');
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  /* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  img,svg,video,canvas{max-width:100%}
+  input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+  input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+  input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+  select{max-width:100%}
+  @media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+  /* fim do PADRÃO CELULAR */
   :root,[data-theme="light"]{--red:var(--d-red);--red-dark:var(--d-red-hover);--gold:var(--d-gold);--dark:var(--d-bg);--surface:var(--d-surface);--card:var(--d-card);--border:var(--d-line);--text:var(--d-text);--muted:var(--d-muted);--green:var(--d-green);--yellow:var(--d-yellow);--danger:var(--d-danger);--bg:var(--d-card-2);}
   body{background:var(--dark);color:var(--text);font-family:'Inter',Arial,sans-serif;min-height:100vh;display:flex;flex-direction:column;}
   .auth-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:40px;}
@@ -668,6 +677,12 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
       <div>
         <div class="section-title">Itens do Checklist do GDI</div>
         <div style="font-size:0.8rem;color:var(--muted);line-height:1.6;margin:8px 0 14px">Inclua, edite ou tire itens da visita do GDI (<a href="regional" target="_blank" style="color:var(--gold)">gerentes.dinapizza.com.br/regional</a>). Vale na hora. Item tirado não aparece mais na visita, mas o histórico e as pendências continuam guardados. O checklist do GDI só abre dentro da loja visitada (localização cadastrada em “Lojas e celulares”).</div>
+        <div id="visAdmBox" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:16px">
+          <div style="font-weight:800;font-size:0.95rem">Blocos e pesos da visita</div>
+          <div style="font-size:0.78rem;color:var(--muted);line-height:1.5;margin:6px 0 10px">Cada item recebe nota de 1 a 5 na visita. A nota do bloco é a média dos itens; a nota da loja (0 a 100) é a média dos blocos pelo peso. Item <b>crítico</b> com nota 1 ou 2 <b>zera o bloco</b>. Só você muda isto (a senha do GDI não muda). Renomear um bloco leva os itens junto.</div>
+          <div id="visAdmLista"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="save-metas-btn" style="background:var(--surface);border:1px solid var(--border);color:var(--text)" onclick="visAdmNovo()">+ Novo bloco</button><button class="save-metas-btn" onclick="visAdmSalvar()">Salvar blocos e pesos</button></div>
+        </div>
         <div class="chk-adm-filtros">
           <select class="modal-input" id="regAdmLoja" onchange="renderRegAdm()"></select>
           <label class="chk-adm-check"><input type="checkbox" id="regAdmInativos" onchange="renderRegAdm()"> Mostrar itens tirados</label>
@@ -866,7 +881,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
   <div id="regItemPesoBox" style="display:none"><div class="modal-label">Peso na nota da visita</div>
     <div class="chk-adm-opts" id="regItemPeso" style="grid-template-columns:repeat(5,1fr)"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button></div>
     <div style="font-size:0.72rem;color:var(--muted);margin-top:6px">1 = detalhe · 3 = importante · 5 = muito importante.</div>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:0.85rem;cursor:pointer"><input type="checkbox" id="regItemCritico"> 🚨 Item crítico: se der NÃO conforme, a nota da visita fica no máximo 50</label></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:0.85rem;cursor:pointer"><input type="checkbox" id="regItemCritico"> <span id="regItemCriticoTxt">🚨 Item crítico: se der NÃO conforme, a nota da visita fica no máximo 50</span></label></div>
   <div><div class="modal-label">Lojas onde este item aparece</div>
     <div class="chk-adm-lojas" id="regItemLojas"></div>
     <div style="font-size:0.72rem;color:var(--muted);margin-top:6px">Desmarque as lojas que não têm isso (ex.: loja sem buffet ou sem fliperama).</div></div>
@@ -2396,7 +2411,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     try{
       const r=await chkAdmJsonp({action:'chkAdminRegListar'});
       if(!r||r.ok!==true) throw new Error((r&&r.erro&&!/não reconhecida/.test(r.erro))?r.erro:'Falta colar no Apps Script o código novo (CODIGO_APPS_SCRIPT_29102026_a) para editar o checklist do GDI.');
-      regAdmItens=r.itens||[]; regAdmCarregado=true; renderRegAdm();
+      regAdmItens=r.itens||[]; regAdmCarregado=true; await visAdmCarregar(); renderRegAdm();
     }catch(e){
       document.getElementById('regAdmLista').innerHTML='<div style="color:var(--danger);font-size:0.85rem">⚠ '+chkEsc(e.message)+'</div>';
     }
@@ -2408,8 +2423,8 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     let h='<div style="font-size:0.78rem;color:var(--muted)">'+ativos+' itens ativos'+(loja?' · '+lista.filter(i=>i.ativo).length+' aparecem em '+chkEsc(loja):'')+'</div>';
     let sec=null;
     lista.forEach(it=>{
-      if(it.secao!==sec){ sec=it.secao; h+='<div class="chk-adm-secao">'+chkEsc(sec)+'</div>'; }
-      const tipoTag=(it.tipo==='numero'?'<span class="chk-adm-tag fe">Número</span>':'<span class="chk-adm-tag">Conforme / Não conforme</span>')+(it.tipo!=='numero'&&it.peso?'<span class="chk-adm-tag">Peso '+it.peso+'</span>':'')+(it.critico?'<span class="chk-adm-tag off">🚨 Crítico</span>':'');
+      if(it.secao!==sec){ sec=it.secao; const bl=VIS_ADM&&VIS_ADM.blocos.find(b=>b.nome===sec); h+='<div class="chk-adm-secao">'+chkEsc(sec)+(VIS_ADM?(bl?' <span style="font-weight:400;color:var(--muted)">· peso '+bl.peso+'</span>':' <span style="color:var(--danger);font-weight:700">· sem bloco: não entra na nota</span>'):'')+'</div>'; }
+      const tipoTag=(it.tipo==='numero'?'<span class="chk-adm-tag fe">Número</span>':'<span class="chk-adm-tag">'+(VIS_ADM?'Nota 1 a 5':'Conforme / Não conforme')+'</span>')+(it.tipo!=='numero'&&it.peso?'<span class="chk-adm-tag">Peso '+it.peso+'</span>':'')+(it.critico?'<span class="chk-adm-tag off">🚨 Crítico</span>':'');
       h+=`<div class="chk-adm-item${it.ativo?'':' off'}"><div class="chk-adm-txt"><b>${chkEsc(it.item)}</b><div class="chk-adm-tags">${tipoTag}${it.ativo?'':'<span class="chk-adm-tag off">Tirado</span>'}${it.lojasExcluidas.length?'<span class="chk-adm-tag">Não aparece em: '+chkEsc(it.lojasExcluidas.join(', '))+'</span>':'<span class="chk-adm-tag">Todas as lojas</span>'}</div></div>
         <div class="chk-adm-acoes"><button title="Subir" onclick="moverRegItem('${it.id}',-1)">↑</button><button title="Descer" onclick="moverRegItem('${it.id}',1)">↓</button><button onclick="abrirRegItem('${it.id}')">Editar</button>${it.ativo?`<button class="tirar" onclick="ativoRegItem('${it.id}',false)">Tirar</button>`:`<button class="voltar" onclick="ativoRegItem('${it.id}',true)">Voltar</button>`}</div></div>`;
     });
@@ -2425,8 +2440,12 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     document.getElementById('regItemTitulo').textContent=it?'Editar item':'Novo item';
     const secoes=[...new Set(regAdmItens.map(x=>x.secao))];
     const ss=document.getElementById('regItemSecao');
-    ss.innerHTML=secoes.map(sx=>`<option value="${chkEsc(sx)}">${chkEsc(sx)}</option>`).join('')+'<option value="__nova">+ Nova seção...</option>';
-    ss.value=it?it.secao:(secoes[0]||'__nova');
+    ss.innerHTML=VIS_ADM?VIS_ADM.blocos.map(b=>`<option value="${chkEsc(b.nome)}">${chkEsc(b.nome)}</option>`).join(''):secoes.map(sx=>`<option value="${chkEsc(sx)}">${chkEsc(sx)}</option>`).join('')+'<option value="__nova">+ Nova seção...</option>';
+    if(VIS_ADM&&it&&!VIS_ADM.blocos.some(b=>b.nome===it.secao)) ss.innerHTML+=`<option value="${chkEsc(it.secao)}">${chkEsc(it.secao)} (sem bloco)</option>`;
+    document.querySelector('#modalRegItem .modal-label').textContent=VIS_ADM?'Bloco':'Seção';
+    document.querySelector('#regItemTipo button[data-v="checklist"]').textContent=VIS_ADM?'⭐ Nota 1 a 5 / N/A':'✅ Conforme / Não conforme / N/A';
+    document.getElementById('regItemCriticoTxt').textContent=VIS_ADM?'🚨 Item crítico: com nota 1 ou 2 o bloco inteiro fica zerado e aparece em destaque':'🚨 Item crítico: se der NÃO conforme, a nota da visita fica no máximo 50';
+    ss.value=it?it.secao:(VIS_ADM?(VIS_ADM.blocos[0]||{}).nome:(secoes[0]||'__nova'));
     document.getElementById('regItemSecaoNovaBox').style.display=ss.value==='__nova'?'block':'none';
     document.getElementById('regItemSecaoNova').value='';
     document.getElementById('regItemTexto').value=it?it.item:'';
@@ -2468,6 +2487,30 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     catch(e){ showToast(e.message,'warn'); }
   }
 
+  // ── Visita da gestão: blocos e pesos (29/11/2026, servidor 2026-11-30-a, recurso visitaGestao). Só o Admin muda. ──
+  let VIS_ADM=null;
+  async function visAdmCarregar(){
+    const box=document.getElementById('visAdmBox'); if(!box) return;
+    try{ const r=await chkAdmJsonp({action:'visitaBlocos',senhaAdmin:ADM.hash||''}); if(!r||r.ok!==true){ VIS_ADM=null; box.style.display='none'; return; }
+      VIS_ADM={blocos:r.blocos.map(b=>({id:b.id,nome:b.nome,peso:b.peso,itens:b.itens})),semBloco:r.semBloco||{}}; box.style.display='block'; visAdmRender();
+    }catch(e){ VIS_ADM=null; box.style.display='none'; }
+  }
+  function visAdmRender(){
+    const bl=VIS_ADM.blocos, sem=Object.keys(VIS_ADM.semBloco||{}), bt='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:700';
+    document.getElementById('visAdmLista').innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.85rem"><tr style="text-align:left;color:var(--muted);font-size:0.72rem;text-transform:uppercase"><th style="padding:6px">Bloco</th><th style="padding:6px">Peso</th><th style="padding:6px">Itens</th><th></th></tr>'+
+      bl.map((b,i)=>'<tr style="border-top:1px solid var(--border)"><td style="padding:6px;min-width:180px"><input class="modal-input" value="'+chkEsc(b.nome)+'" oninput="VIS_ADM.blocos['+i+'].nome=this.value"></td><td style="padding:6px"><input class="modal-input" type="number" min="0" max="100" style="width:80px" value="'+b.peso+'" oninput="VIS_ADM.blocos['+i+'].peso=Number(this.value);visAdmSoma()"></td><td style="padding:6px;color:var(--muted)">'+(b.itens||0)+'</td>'+
+        '<td style="padding:6px;white-space:nowrap"><button style="'+bt+'" onclick="visAdmMover('+i+',-1)">↑</button> <button style="'+bt+'" onclick="visAdmMover('+i+',1)">↓</button>'+(b.itens?'':' <button style="'+bt+'" onclick="VIS_ADM.blocos.splice('+i+',1);visAdmRender()">✖</button>')+'</td></tr>').join('')+'</table></div>'+
+      '<div id="visAdmSoma" style="font-size:0.8rem;margin-top:8px"></div>'+(sem.length?'<div style="font-size:0.8rem;color:var(--danger);margin-top:6px">⚠ Itens fora dos blocos (não entram na nota): '+sem.map(x=>chkEsc(x)+' ('+VIS_ADM.semBloco[x]+')').join(', ')+'. Edite o item e escolha o bloco.</div>':'');
+    visAdmSoma();
+  }
+  function visAdmSoma(){ const soma=VIS_ADM.blocos.reduce((a,b)=>a+(Number(b.peso)||0),0), el=document.getElementById('visAdmSoma'); if(el) el.innerHTML='Soma dos pesos: <b style="color:'+(soma===100?'var(--green)':'var(--gold)')+'">'+soma+'</b>'+(soma===100?'':' (o ideal é 100; a nota se ajusta sozinha à soma)'); }
+  function visAdmMover(i,d){ const j=i+d, b=VIS_ADM.blocos; if(j<0||j>=b.length) return; [b[i],b[j]]=[b[j],b[i]]; visAdmRender(); }
+  function visAdmNovo(){ VIS_ADM.blocos.push({id:'',nome:'Novo bloco',peso:0,itens:0}); visAdmRender(); }
+  async function visAdmSalvar(){
+    try{ await chkAdmPost({action:'visitaBlocosSalvar',senhaAdmin:ADM.hash||'',blocos:VIS_ADM.blocos.map(b=>({id:b.id,nome:b.nome,peso:b.peso}))});
+      showToast('Blocos e pesos salvos. Valem na próxima visita.','ok'); registrarLog('Visita da gestão: blocos e pesos salvos','ok'); await carregarRegAdm();
+    }catch(e){ showToast('Não salvou: '+e.message,'warn'); }
+  }
   // ── Checklist da nutricionista (aba "Checklist nutricionista") ──
   let nutAdmItens=[], nutAdmEdit=null, nutAdmCarregado=false, nutAdmSug=[];
   async function carregarNutAdm(){

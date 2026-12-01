@@ -11,10 +11,20 @@
 <meta name="theme-color" content="#07090E">
 <link rel="stylesheet" href="dina-tema.css?v=2">
 <script src="dina-tema.js?v=1"></script>
+<script src="visita.js?v=2"></script>
 <script src="qrcode.js?v=1"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Oswald:wght@700&display=swap');
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  /* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  img,svg,video,canvas{max-width:100%}
+  input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+  input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+  input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+  select{max-width:100%}
+  @media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+  /* fim do PADRÃO CELULAR */
   :root,[data-theme="light"]{--red:var(--d-red);--red-dark:var(--d-red-hover);--gold:var(--d-gold);--dark:var(--d-bg);--surface:var(--d-card-2);--card:var(--d-card);--border:var(--d-line);--text:var(--d-text);--muted:var(--d-muted);--green:var(--d-green);--yellow:var(--d-yellow);--danger:var(--d-danger);}
   html,body{height:100%;background:var(--dark);color:var(--text);font-family:'Inter',sans-serif;}
   body{display:flex;flex-direction:column;min-height:100vh;}
@@ -494,6 +504,15 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
       <div id="pvChLista"></div>
     </div>
   </div>
+  <div id="visOverlay" style="display:none;position:fixed;inset:0;background:#0A0A0A;z-index:705;overflow-y:auto;padding:40px 18px;text-align:center;color:#fff">
+    <div style="max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:14px;align-items:center">
+      <div style="font-size:3rem">📋</div>
+      <div style="font-size:20px;font-weight:800;color:#FF5A4E">VISITA DA GESTÃO SEM CIÊNCIA</div>
+      <div id="visOverlayTxt" style="font-size:15px;line-height:1.5;color:#DADFE6"></div>
+      <button type="button" onclick="visPlacarAbrir(0)" style="width:100%;background:#C00000;border:none;border-radius:12px;color:#fff;font-weight:800;font-size:16px;padding:16px;cursor:pointer">Abrir a visita e dar ciência</button>
+      <button type="button" id="visOverlaySairTeste" onclick="document.getElementById('visOverlay').style.display='none'" style="display:none;width:100%;background:#252525;border:1px solid #3A3A3A;border-radius:12px;color:#fff;font-weight:700;padding:13px;cursor:pointer">🧪 Fechar (só no modo teste)</button>
+    </div>
+  </div>
   <div id="regPendOverlay" style="display:none;position:fixed;inset:0;background:#0A0A0A;z-index:700;overflow-y:auto;padding:22px 16px 40px">
     <div style="max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px">
       <div style="text-align:center;font-size:2.4rem">📋</div>
@@ -539,6 +558,7 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
   <main>
     <!-- Pendências do Checklist do GDI -->
     <div id="gdiNotaWrap" style="display:none;margin-bottom:16px"></div>
+    <div id="visWrap" style="display:none;margin-bottom:16px"></div>
     <div id="regRespWrap" style="display:none;margin-bottom:16px"></div>
     <div id="checklistPendenciasWrap" style="display:none;margin-bottom:20px">
       <div style="background:rgba(255,59,59,0.1);border:2px solid var(--danger);border-radius:14px;padding:16px 18px">
@@ -1728,7 +1748,7 @@ async function cadastrar(){
 
 function sair(){
   try{ clearInterval(_regPendTimer); }catch(e){}
-  ['aparOverlay','geoOverlay','chkBloqPlacar','chkAvisoOverlay','chkBloqueioOverlay','chkHorarioAviso','regPendOverlay'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display='none'; });
+  ['aparOverlay','geoOverlay','chkBloqPlacar','chkAvisoOverlay','chkBloqueioOverlay','chkHorarioAviso','regPendOverlay','visOverlay'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display='none'; });
   try{ clearTimeout(_aparTimer); clearInterval(_geoTimer); clearTimeout(_chkSitTimer); }catch(e){}
   localStorage.removeItem('dina_unidade_logada');
   unidadeAtual=null;fotoBase64=null;fotoMotoBase64=null;fotoTempoAppBase64=null;fotoTempoIfoodBase64=null;
@@ -1947,7 +1967,7 @@ async function carregarRegPend(){
     if(u!==unidadeAtual||!r||!r.ok) return;
     REG_PEND=r.abertas||[];
     renderRegResp(r.respostas||[]);
-    gdiNotaCarregar(u);
+    gdiNotaCarregar(u); visPlacarCarregar(u);
   }catch(e){ return; }
   renderRegPend();
 }
@@ -1956,6 +1976,7 @@ async function gdiNotaCarregar(u){
   const w=document.getElementById('gdiNotaWrap'); if(!w) return;
   try{
     if(!(await chkRecursos()).includes('gdiNota')) return;
+    if((await chkRecursos()).includes('visitaGestao')){ w.style.display='none'; return; } // 29/11/2026: o cartão da visita da gestão (visWrap) mostra a nota
     let r=await chkJsonp({action:'chkLjRegNota',unidade:u,senha:pvSenha()},15000);
     if(u!==unidadeAtual||!r||!r.ok) return;
     const recente=x=>{ if(!x||!x.ultima) return false; const p=String(x.ultima.dia).split('/'), dt=new Date(Number(p[2]),Number(p[1])-1,Number(p[0])), dias=Math.floor((Date.now()-dt.getTime())/86400000); return dias>=0&&dias<=7; };
@@ -1972,6 +1993,92 @@ async function gdiNotaCarregar(u){
       (r.ultima.criticos?'<div style="font-size:0.78rem;color:var(--danger);font-weight:700;margin-top:4px">🚨 Item crítico fora do padrão: '+e(r.ultima.criticos)+'. Com item crítico, a nota fica no máximo '+(r.teto||50)+'.</div>':'')+'</div></div>';
     w.style.display='block';
   }catch(e){}
+}
+
+// ── Visita da gestão (29/11/2026, servidor 2026-11-30-a, recurso visitaGestao): ciência do gerente e ranking das lojas ──
+// O gerente abre a visita, lê e confirma "Li e estou ciente" com a senha dele. Mais de 24 h sem ciência = o placar do gerente trava.
+// O assistente vê o aviso, mas quem dá a ciência é o gerente. O ranking mostra todas as lojas; o detalhe, só a própria.
+let VISP={pend:[],papel:'',trava:false,rank:null,exemplo:false};
+function visExemplo(){
+  const hoje=new Date().toLocaleDateString('pt-BR');
+  return {id:'exemplo',unidade:unidadeAtual,dia:hoje,hora:'15:40',nota:78.4,faixa:'amarelo',visitante:'Marco',tipo:'surpresa',gerenteTurno:'Gerente da loja',ciencia:'pendente',horasPendente:2,criticos:[],obs:'Loja organizada, mas o buffet demorou para repor no pico.',
+    blocos:[{nome:'Cozinha e limpeza (RDC 216)',peso:20,nota:84},{nome:'Buffet',peso:15,nota:62},{nome:'Atendimento e venda extra',peso:15,nota:80},{nome:'Fachada e salão',peso:10,nota:90},{nome:'Equipe e uniforme',peso:10,nota:80},{nome:'Caixa',peso:10,nota:100},{nome:'Manutenção',peso:10,nota:70},{nome:'Rotinas de gestão',peso:10,nota:80}],
+    itens:[{bloco:'Buffet',item:'Reposição no tempo certo, sem cuba vazia',nota:2,obs:'Cuba de lasanha vazia por 10 min no pico',fazer:'Repor antes de acabar: avisar a cozinha quando a cuba estiver na metade',responsavel:'Gerente da loja',prazo:hoje},
+      {bloco:'Manutenção',item:'Iluminação e lâmpadas funcionando',nota:2,obs:'2 lâmpadas queimadas no salão',fazer:'Pedir a troca na Manutenção do placar',responsavel:'Gerente da loja',prazo:hoje},{bloco:'Caixa',item:'Troco e cartões conferidos, sem diferença',nota:5}]};
+}
+async function visPlacarCarregar(u){
+  const w=document.getElementById('visWrap'); if(!w) return;
+  try{
+    if(!(await chkRecursos()).includes('visitaGestao')) return;
+    const [r,rk]=await Promise.all([chkJsonp({action:'visitaLoja',unidade:u,senha:pvSenha()},15000),chkJsonp({action:'visitaRanking',unidade:u,senha:pvSenha()},15000).catch(()=>null)]);
+    if(u!==unidadeAtual||!r||!r.ok) return;
+    VISP.pend=r.pendentes||[]; VISP.papel=r.papel; VISP.trava=!!r.trava; VISP.rank=rk&&rk.ok?rk:null; VISP.exemplo=false;
+    if(MODO_TESTE&&!VISP.pend.length){ VISP.pend=[visExemplo()]; VISP.exemplo=true; } // modo teste: exemplo para o Robson ver como o gerente vê
+    visPlacarDesenhar();
+  }catch(e){}
+}
+function visPlacarDesenhar(){
+  const w=document.getElementById('visWrap'), e=VISITA.esc, n=VISITA.num;
+  let h='';
+  VISP.pend.forEach((v,i)=>{
+    const fx=VISITA.faixa(v.nota), atrasada=v.horasPendente>=24;
+    h+='<div style="background:var(--card);border:2px solid '+(atrasada?'var(--danger)':'var(--gold)')+';border-radius:14px;padding:14px;margin-bottom:10px">'+
+      '<div style="font-weight:800;font-size:.95rem;color:'+(atrasada?'var(--danger)':'var(--gold)')+'">📋 VISITA DA GESTÃO ESPERANDO SUA CIÊNCIA'+(VISP.exemplo?' <span style="color:#b48cff;font-size:.75rem">(🧪 exemplo do modo teste)</span>':'')+'</div>'+
+      '<div style="display:flex;align-items:center;gap:14px;margin-top:8px"><div class="vis-nota vis-faixa-'+fx+'" style="font-size:2.2rem">'+n(v.nota)+'</div>'+
+      '<div style="font-size:.8rem;color:var(--muted);line-height:1.45">'+e(v.visitante)+' · '+e(v.dia)+' '+e(v.hora)+'<br>'+(v.tipo==='surpresa'?'Visita surpresa':'Visita anunciada')+' · '+((v.itens||[]).filter(x=>typeof x.nota==='number'&&x.nota<=2).length)+' ponto(s) a corrigir'+((v.criticos||[]).length?'<br><b style="color:var(--danger)">🚨 item crítico fora do padrão</b>':'')+'</div></div>'+
+      '<div style="font-size:.8rem;color:var(--d-text2);margin-top:8px">'+(VISP.papel==='assistente'?'Quem dá a ciência é o gerente, com a senha dele. Avise o gerente.':(atrasada?'<b style="color:var(--danger)">Passou de 24 h: o placar fica travado até você dar ciência.</b>':'Leia a visita e confirme em "Li e estou ciente". Depois de 24 h sem ciência, o placar trava.'))+'</div>'+
+      '<button type="button" onclick="visPlacarAbrir('+i+')" style="width:100%;margin-top:10px;background:var(--red);border:none;border-radius:10px;color:#fff;font-weight:800;padding:13px;font-size:.95rem;cursor:pointer">Abrir a visita</button>'+
+      (VISP.exemplo?'<button type="button" onclick="visPlacarTravaTeste()" style="width:100%;margin-top:8px;background:none;border:1px dashed #b48cff;border-radius:10px;color:#b48cff;font-weight:700;padding:10px;font-size:.8rem;cursor:pointer">🧪 Ver como fica o placar travado (24 h sem ciência)</button>':'')+'</div>';
+  });
+  if(VISP.rank&&(VISP.rank.ranking||[]).some(x=>x.visitas)){
+    const eu=(VISP.rank.ranking||[]).find(x=>x.unidade===unidadeAtual)||{};
+    h+='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px">'+
+      '<div style="flex:1"><div style="font-weight:800;font-size:.9rem">🏆 Ranking das visitas</div><div style="font-size:.78rem;color:var(--muted);margin-top:3px">'+(eu.posicao?'Sua loja: <b class="vis-faixa-'+eu.faixa+'">'+eu.posicao+'º lugar · média '+n(eu.media3)+'</b>':'Sua loja ainda não tem visita.')+'</div></div>'+
+      '<button type="button" onclick="visPlacarRanking()" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);font-weight:700;padding:10px 12px;cursor:pointer">Ver</button></div>';
+  }
+  w.innerHTML=h; w.style.display=h?'block':'none';
+  const ov=document.getElementById('visOverlay');
+  const travada=VISP.trava&&VISP.papel==='gerente'&&VISP.pend.some(v=>v.horasPendente>=24);
+  if(travada){ document.getElementById('visOverlayTxt').innerHTML='A visita de <b>'+e(VISP.pend[0].dia)+'</b> ('+e(VISP.pend[0].visitante)+') está há mais de 24 horas sem a sua ciência.<br><br>Abra a visita, leia os pontos a corrigir e confirme em <b>"Li e estou ciente"</b> para liberar o placar.'; document.getElementById('visOverlaySairTeste').style.display='none'; ov.style.display='block'; }
+  else if(ov.dataset.teste!=='1') ov.style.display='none';
+}
+function visPlacarTravaTeste(){ const ov=document.getElementById('visOverlay'); document.getElementById('visOverlayTxt').innerHTML='A visita de <b>'+VISITA.esc(VISP.pend[0].dia)+'</b> ('+VISITA.esc(VISP.pend[0].visitante)+') está há mais de 24 horas sem a sua ciência.<br><br>Abra a visita, leia os pontos a corrigir e confirme em <b>"Li e estou ciente"</b> para liberar o placar.'; document.getElementById('visOverlaySairTeste').style.display='block'; ov.dataset.teste='1'; ov.style.display='block'; }
+function visPlacarAbrir(i){
+  const v=VISP.pend[i]; if(!v) return;
+  const gerente=VISP.papel==='gerente'||VISP.papel==='teste';
+  VISITA.modal(VISITA.detalheHtml(v,{verde:85,amarelo:70})+
+    (gerente?'<div style="border-top:1px solid var(--border);margin-top:14px;padding-top:12px"><div style="font-weight:800;font-size:.9rem">Li e estou ciente</div><div style="font-size:.78rem;color:var(--muted);margin:4px 0 8px">Digite a <b>sua senha do placar</b> para confirmar que leu a visita. Fica gravado o seu nome, a data e a hora.</div>'+
+      '<input type="password" id="visSenha" inputmode="numeric" autocomplete="current-password" placeholder="Sua senha" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:1rem;padding:12px">'+
+      '<button type="button" id="visBtnCiencia" onclick="visPlacarCiencia('+i+')" style="width:100%;margin-top:10px;background:var(--green);border:none;border-radius:12px;color:var(--d-on-cor);font-weight:800;font-size:1rem;padding:14px;cursor:pointer">✅ Li e estou ciente</button><div id="visMsg" style="font-size:.82rem;margin-top:8px;color:var(--danger)"></div></div>'
+    :'<div style="margin-top:14px;font-size:.85rem;color:var(--gold);font-weight:700">Quem dá a ciência é o gerente, com a senha dele.</div>'));
+}
+async function visPlacarCiencia(i){
+  const v=VISP.pend[i], m=document.getElementById('visMsg'), b=document.getElementById('visBtnCiencia'), sn=(document.getElementById('visSenha').value||'').trim();
+  if(!sn){ m.textContent='Digite a sua senha.'; return; }
+  const h=hash(sn);
+  if(!MODO_TESTE&&h!==pvSenha()){ m.textContent='Senha errada. Use a sua senha do placar.'; return; }
+  b.disabled=true; b.textContent='Confirmando...'; m.textContent='';
+  try{
+    const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'visitaCiencia',unidade:unidadeAtual,senha:MODO_TESTE?pvSenha():h,id:v.id})});
+    let r=null; try{ r=JSON.parse(await resp.text()); }catch(e){}
+    if(!(r&&r.ok)) throw new Error((r&&r.erro)||'sem resposta do servidor');
+    if(typeof logProva==='function') logProva('VISITA_CIENCIA', v.id+' '+v.dia);
+    VISP.pend.splice(i,1); const ov=document.getElementById('visOverlay'); ov.dataset.teste=''; ov.style.display='none';
+    VISITA.modal('<div style="text-align:center;padding:20px 0"><div style="font-size:3rem">✅</div><div style="font-weight:800;font-size:1.1rem;margin-top:8px">Ciência registrada'+(MODO_TESTE?' (🧪 modo teste: nada foi gravado)':'')+'</div><div style="font-size:.85rem;color:var(--muted);margin-top:6px">'+VISITA.esc(r.cienciaPor||'')+(r.cienciaEm?' · '+VISITA.esc(r.cienciaEm):'')+'</div><div style="font-size:.82rem;color:var(--d-text2);margin-top:12px">Agora corrija os pontos dentro do prazo. As correções aparecem no placar para você contar o que fez.</div></div>');
+    visPlacarDesenhar();
+  }catch(e){ b.disabled=false; b.textContent='✅ Li e estou ciente'; m.textContent='Não confirmou: '+e.message; }
+}
+function visPlacarRanking(){
+  const r=VISP.rank; if(!r) return;
+  VISITA.modal('<div style="font-weight:800;font-size:1rem;margin:4px 0 10px">🏆 Ranking das visitas</div>'+VISITA.rankingHtml(r.ranking,{minha:unidadeAtual,aoClicar:'visPlacarMinhas'})+
+    ((r.minha||[]).length?'<div class="vis-sec" style="margin-top:16px">Visitas da sua loja</div>'+r.minha.map(v=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="visPlacarDetalhe(\''+v.id+'\')"><span style="font-size:.85rem">'+VISITA.esc(v.dia)+' · '+VISITA.esc(v.visitante)+'<br><small style="color:var(--muted)">'+(v.ciencia==='ciente'?'✅ ciência '+VISITA.esc(v.cienciaEm):'⏳ sem ciência')+'</small></span><b class="vis-faixa-'+v.faixa+'">'+VISITA.num(v.nota)+'</b></div>').join(''):''));
+}
+function visPlacarMinhas(){ visPlacarRanking(); }
+async function visPlacarDetalhe(id){
+  VISITA.modal('<div style="padding:20px;text-align:center;color:var(--muted)">Carregando...</div>');
+  try{ const r=await chkJsonp({action:'visitaDetalhe',unidade:unidadeAtual,senha:pvSenha(),id},15000); if(!r||!r.ok) throw new Error((r&&r.erro)||'sem resposta');
+    VISITA.modal(VISITA.detalheHtml(r.visita,r.faixas)+'<button class="vis-btn sec" onclick="visPlacarRanking()">← Voltar ao ranking</button>');
+  }catch(e){ VISITA.modal('<div style="color:var(--danger)">Não abriu: '+VISITA.esc(e.message)+'</div>'); }
 }
 // o que o GDI já confirmou (últimos 3 dias) — o gerente vê que a correção foi aceita
 function renderRegResp(lista){
