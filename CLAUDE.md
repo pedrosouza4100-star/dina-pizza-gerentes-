@@ -53,6 +53,8 @@ dashboards e escala de funcionários das 11 unidades. Leia este arquivo inteiro 
 
 13. **Tudo visível no modo teste (Robson, 18/11/2026):** "preciso sentir o que eles vão sentir para ter propriedade para cobrar". Toda mudança que o gerente percebe tem que aparecer e funcionar no modo teste (placar-teste.html com a senha do Admin) do jeito que o gerente vê; o que grava de verdade fora do placar aparece com aviso e confirmação; o que o teste esconde por segurança (tela 📍, horário/bloqueio, celular, pausa) precisa de um jeito de ser visto. Ao entregar, dizer ao Robson como ver no teste. Regra 0d do ESTADO.
 
+14. **Mensagens para os outros saem junto com o que vai ao ar (Robson, 01/12/2026):** a mensagem de copiar e enviar (gerentes, Sidinei, GDI, RH, equipe) de uma mudança que depende de colar código, atualizar o robô ou publicar telas só vai ao Robson **às 4h05, junto com a publicação** (na mesma tarefa agendada), nunca na hora da entrega. Na entrega vão só o código, o zip e o vídeo para ele aprovar. Mudança simples, que não precisa da publicação das 4h05, pode ir com a mensagem assim que terminar.
+
 11. **Nome do cargo:** o gerente regional (Marco) é chamado de **GDI** em todas as telas e mensagens (pedido do Robson em 02/11/2026). Os nomes técnicos (`regional.html`, `/regional`, `regPend*`, `__regional__`) continuam iguais.
 
 ## Visual novo (aprovado pelo Robson em 06/11/2026)
