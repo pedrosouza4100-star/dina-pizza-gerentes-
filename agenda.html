@@ -113,7 +113,12 @@ const PER=[['manha','Manhã'],['tarde','Tarde'],['noite','Noite']];
 const NOMES_SIT={feita:['✅ Feita','c-feita'],feita_outro_dia:['🔁 Feita em outro dia','c-outro'],hoje:['⏳ Hoje','c-hoje'],futura:['🗓 Planejada','c-futura'],atrasada:['⚠️ Não feita','c-atr'],nao_cumprida:['❌ Não cumprida','c-atr'],justificada:['📝 Justificada','c-just']};
 let H='', E=null, ABA='atual', EDIT=null, PAINEL=null, TESTE=false;
 // 🏢 Escritório/reunião num período do dia (servidor 2026-11-20-c, recurso agendaPeriodoEscritorio; pedido da RH 20/11)
-let AG_ESC=false; jsonp({action:'authPing'},15000).then(r=>{ AG_ESC=!!(r&&(r.recursos||[]).includes('agendaPeriodoEscritorio')); if(EDIT) render(); }).catch(()=>{});
+let AG_ESC=false, AG_VARIAS=false; jsonp({action:'authPing'},15000).then(r=>{ const rc=(r&&r.recursos)||[]; AG_ESC=rc.includes('agendaPeriodoEscritorio'); AG_VARIAS=rc.includes('agendaVariasLojas'); if(EDIT) render(); }).catch(()=>{});
+// 02/12/2026 (servidor 2026-12-02-a, recurso agendaVariasLojas): até 3 lojas por período; GDI: manhã/tarde só Isaac Manhã, noite as outras
+const AG_MAX=3, LOJAS_DIA=['Isaac Manhã'];
+function regraDia(){ return AG_VARIAS&&E&&(E.pessoa==='regional'||E.pessoa==='teste'); }
+function lojasDoPeriodo(k){ if(!regraDia()) return E.lojas; return k==='noite'?E.lojas.filter(u=>!LOJAS_DIA.includes(u)):E.lojas.filter(u=>LOJAS_DIA.includes(u)); }
+function lista(v){ return (Array.isArray(v)?v:(v?[v]:[])).filter(x=>x); }
 const ESC_V='escritorio';
 function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return String(h);}
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -298,18 +303,28 @@ async function justificar(semana,slot,u){
 // ── montar / trocar a semana ──
 function editar(aba){
   const S=E[aba]; EDIT={semana:S.semana,dias:{}};
-  S.dias.forEach(d=>{ const p=(S.plano||{})[d.dia]; EDIT.dias[d.dia]=p?JSON.parse(JSON.stringify(p)):{tipo:'trabalho',manha:'',tarde:'',noite:''}; });
+  S.dias.forEach(d=>{ const p=(S.plano||{})[d.dia]; const x=p?JSON.parse(JSON.stringify(p)):{tipo:'trabalho',manha:'',tarde:'',noite:''}; PER.forEach(([k])=>{ x[k]=lista(x[k]); }); EDIT.dias[d.dia]=x; });
   render(); window.scrollTo({top:document.getElementById('app').offsetTop,behavior:'smooth'});
 }
 function renderEditor(S){
   const troca=S.enviada;
   let h=`<div class="card"><div class="tit">${troca?'🔁 Trocar visitas':'📝 Montar a agenda'} · ${esc(S.dias[0].rotulo.slice(4))} a ${esc(S.dias[6].rotulo.slice(4))}</div>
-    <div class="muted" style="margin-bottom:10px;line-height:1.5">Escolha a loja de cada período (noite = 17h30 até o fechamento)${AG_ESC?' ou 🏢 Escritório / reunião (ex.: escritório à tarde e visita à noite)':''}. Folgas iguais às dos funcionários: <b>${S.folgasExigidas} por semana</b> e <b>1 domingo de folga no mês</b>.${troca?' Dias que já passaram não mudam.':''}</div><div class="dias">`;
+    ${!troca&&((ABA==='proxima'&&E.atual&&E.atual.enviada)||(ABA==='atual'&&E.anterior&&E.anterior.enviada))?'<button type="button" class="btn sec" style="margin-bottom:10px" onclick="copiarSemana()">📋 Copiar a semana passada</button>':''}
+    <div class="muted" style="margin-bottom:10px;line-height:1.5">Escolha a loja de cada período (noite = 17h30 até o fechamento)${AG_VARIAS?'; até '+AG_MAX+' lojas por período no botão "+ outra loja"':''}${regraDia()?'. As lojas abrem depois das 17h: de manhã e à tarde só a '+esc(LOJAS_DIA.join(', ')):''}${AG_ESC?' ou 🏢 Escritório / reunião (ex.: escritório à tarde e visita à noite)':''}. Folgas iguais às dos funcionários: <b>${S.folgasExigidas} por semana</b> e <b>1 domingo de folga no mês</b>.${troca?' Dias que já passaram não mudam.':''}</div><div class="dias">`;
   S.dias.forEach(d=>{
     const x=EDIT.dias[d.dia], pass=d.dia<E.hoje, dis=pass?'disabled':'';
     h+=`<div class="dia${pass?' passado':''}${x.tipo==='folga'?' folga':''}${d.dia===E.hoje?' hoje':''}"><div class="dia-tit">${esc(d.rotulo)}</div>
       <select ${dis} onchange="mudaTipo('${d.dia}',this.value)"><option value="trabalho" ${x.tipo==='trabalho'?'selected':''}>Visitas</option><option value="folga" ${x.tipo==='folga'?'selected':''}>Folga</option><option value="escritorio" ${x.tipo==='escritorio'?'selected':''}>Escritório / reunião</option></select>`;
-    if(x.tipo==='trabalho') PER.forEach(([k,n])=>{ h+=`<label>${n}</label><select ${dis} onchange="EDIT.dias['${d.dia}'].${k}=this.value;contar()"><option value="">—</option>${AG_ESC||x[k]===ESC_V?`<option value="${ESC_V}" ${x[k]===ESC_V?'selected':''}>🏢 Escritório / reunião</option>`:''}${E.lojas.map(u=>`<option ${x[k]===u?'selected':''}>${esc(u)}</option>`).join('')}</select>`; });
+    if(x.tipo==='trabalho') PER.forEach(([k,n])=>{
+      const vs=x[k].length?x[k]:[''], opc=lojasDoPeriodo(k);
+      const soDia=regraDia()&&k!=='noite'?' <span class="muted" style="font-weight:400">(só '+esc(LOJAS_DIA.join(', '))+')</span>':'';
+      h+=`<label>${n}${soDia}</label>`;
+      vs.forEach((v,i)=>{
+        const outras=vs.filter((o,j)=>j!==i);
+        h+=`<div style="display:flex;gap:6px;align-items:center${i?';margin-top:6px':''}"><select ${dis} style="flex:1" onchange="perMuda('${d.dia}','${k}',${i},this.value)"><option value="">—</option>${(AG_ESC||v===ESC_V)&&vs.length===1?`<option value="${ESC_V}" ${v===ESC_V?'selected':''}>🏢 Escritório / reunião</option>`:''}${opc.concat(v&&v!==ESC_V&&!opc.includes(v)?[v]:[]).filter(u=>!outras.includes(u)).map(u=>`<option ${v===u?'selected':''}>${esc(u)}</option>`).join('')}</select>${i&&!pass?`<button type="button" class="mini-btn" style="margin:0" onclick="perTirar('${d.dia}','${k}',${i})" aria-label="Tirar esta loja">✕</button>`:''}</div>`;
+      });
+      if(AG_VARIAS&&!pass&&x[k].length&&x[k].length<AG_MAX&&!x[k].includes(ESC_V)&&opc.filter(u=>!x[k].includes(u)).length) h+=`<button type="button" class="mini-btn" style="margin-top:6px" onclick="perMais('${d.dia}','${k}')">+ outra loja na ${n.toLowerCase()}</button>`;
+    });
     h+='</div>';
   });
   h+=`</div><div id="contador" class="muted" style="margin:12px 0 8px"></div>`;
@@ -320,11 +335,28 @@ function renderEditor(S){
   setTimeout(contar,0);
   return h;
 }
-function mudaTipo(dia,t){ EDIT.dias[dia].tipo=t; if(t!=='trabalho') PER.forEach(([k])=>EDIT.dias[dia][k]=''); render(); }
+function mudaTipo(dia,t){ EDIT.dias[dia].tipo=t; if(t!=='trabalho') PER.forEach(([k])=>EDIT.dias[dia][k]=[]); render(); }
+function perMuda(dia,k,i,v){ const a=EDIT.dias[dia][k]; if(v) a[i]=v; else a.splice(i,1); if(v===ESC_V) EDIT.dias[dia][k]=[ESC_V]; render(); }
+function perMais(dia,k){ EDIT.dias[dia][k].push(''); render(); }
+function perTirar(dia,k,i){ EDIT.dias[dia][k].splice(i,1); render(); }
+// 📋 copiar a semana passada (02/12/2026): repete as lojas de cada dia da semana anterior; dias que já passaram ficam como estão
+function copiarSemana(){
+  const S=E[ABA], ant=ABA==='proxima'?E.atual:E.anterior;
+  if(!ant||!ant.enviada){ toast('A semana anterior não tem agenda para copiar.'); return; }
+  let n=0;
+  S.dias.forEach((d,i)=>{
+    if(d.dia<E.hoje) return;
+    const p=(ant.plano||{})[ant.dias[i].dia]; if(!p) return;
+    const x={tipo:p.tipo||'trabalho',manha:[],tarde:[],noite:[]};
+    if(x.tipo==='trabalho') PER.forEach(([k])=>{ const ok=lojasDoPeriodo(k); x[k]=lista(p[k]).filter(u=>u===ESC_V?AG_ESC:ok.includes(u)).slice(0,AG_VARIAS?AG_MAX:1); n+=x[k].filter(u=>u!==ESC_V).length; });
+    EDIT.dias[d.dia]=x;
+  });
+  render(); toast('📋 Copiei a semana passada ('+n+' visita(s)). Confira e ajuste antes de enviar.');
+}
 function contar(){
   const S=E[ABA], el=document.getElementById('contador'); if(!el) return;
-  const vis=Object.values(EDIT.dias).reduce((n,d)=>n+(d.tipo==='trabalho'?PER.filter(([k])=>d[k]&&d[k]!==ESC_V).length:0),0);
-  const escN=Object.values(EDIT.dias).reduce((n,d)=>n+(d.tipo==='trabalho'?PER.filter(([k])=>d[k]===ESC_V).length:0),0);
+  const vis=Object.values(EDIT.dias).reduce((n,d)=>n+(d.tipo==='trabalho'?PER.reduce((m,[k])=>m+lista(d[k]).filter(u=>u!==ESC_V).length,0):0),0);
+  const escN=Object.values(EDIT.dias).reduce((n,d)=>n+(d.tipo==='trabalho'?PER.filter(([k])=>lista(d[k]).includes(ESC_V)).length:0),0);
   const folg=Object.values(EDIT.dias).filter(d=>d.tipo==='folga').length;
   el.innerHTML=`<b>${vis}</b> visita(s)${escN?` · <b>${escN}</b> período(s) de escritório`:''} · <b class="${folg>=S.folgasExigidas?'verde':'verm'}">${folg}</b> folga(s) de ${S.folgasExigidas}`;
 }
@@ -333,7 +365,8 @@ async function enviarAgenda(){
   const motivo=(document.getElementById('motivo')||{}).value||'';
   b.disabled=true; b.textContent='Salvando...'; er.style.display='none';
   try{
-    const r=await post({action:'agendaSalvar',chave:H,semana:S.semana,dias:EDIT.dias,motivo});
+    const dias={}; Object.keys(EDIT.dias).forEach(dia=>{ const x=Object.assign({},EDIT.dias[dia]); PER.forEach(([k])=>{ const l=lista(x[k]); x[k]=AG_VARIAS?l:(l[0]||''); }); dias[dia]=x; });
+    const r=await post({action:'agendaSalvar',chave:H,semana:S.semana,dias,motivo});
     EDIT=null; toast(r.nova?(r.atrasada?'Agenda enviada (depois do prazo de segunda 10h).':'✅ Agenda da semana enviada.'):'✅ Troca salva.'); await carregar();
   }catch(e){ er.textContent=e.message; er.style.display='block'; b.disabled=false; b.textContent=S.enviada?'Salvar a troca':'Enviar a agenda da semana'; agErroJanela(e.message); }
 }
