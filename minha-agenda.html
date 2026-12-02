@@ -5,7 +5,7 @@
      Senha = a do Admin. ?demo=1 mostra com dados de exemplo, sem servidor e sem gravar nada. -->
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Minha Agenda · Dina Pizza</title>
 <meta name="theme-color" content="#0B0D12">
@@ -15,7 +15,16 @@
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--d-bg);color:var(--d-text);font-family:Inter,Arial,sans-serif;min-height:100vh}
+/* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,svg,video,canvas{max-width:100%}
+input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+select{max-width:100%}
+@media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+/* fim do PADRÃO CELULAR */
+body{background:var(--d-bg);color:var(--d-text);font-family:Inter,Arial,sans-serif;min-height:100vh;min-height:100dvh}
 header{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4vw;background:var(--d-surface);border-bottom:1px solid var(--d-line)}
 header .marca{display:flex;align-items:center;gap:10px;font-weight:800}
 header img{height:34px}
@@ -28,12 +37,12 @@ h2 b{color:var(--d-text)}
 .card{background:var(--d-card);border:1px solid var(--d-line);border-radius:14px;padding:13px 14px;margin-bottom:10px}
 .reu{display:flex;gap:12px;align-items:flex-start}
 .reu .h{font-weight:800;min-width:52px;font-size:1.05rem}
-.reu .a{font-weight:700}
+.reu .a{font-weight:700;overflow-wrap:anywhere}
 .reu.feita{opacity:.5}.reu.feita .a{text-decoration:line-through}
 .acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .btn{border:none;border-radius:11px;padding:11px 16px;font-weight:800;font-size:.92rem;cursor:pointer;background:var(--d-red);color:#fff;font-family:inherit}
 .btn.sec{background:var(--d-card-2);color:var(--d-text);border:1px solid var(--d-line)}
-.btn.peq{padding:6px 10px;font-size:.76rem;border-radius:9px}
+.btn.peq{padding:8px 12px;font-size:.8rem;border-radius:9px;min-height:38px}
 .btn.w{width:100%}
 .barra{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 4vw calc(10px + env(safe-area-inset-bottom));background:var(--d-surface);border-top:1px solid var(--d-line);z-index:40}
 .barra .btn{flex:1}
@@ -52,12 +61,12 @@ h2 b{color:var(--d-text)}
 details summary{cursor:pointer;color:var(--d-muted);font-size:.78rem;margin-top:6px}
 .fundo{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:100}
 .fundo.on{display:flex}
-.modal{background:var(--d-surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 4vw 26px;max-height:92vh;overflow:auto}
+.modal{background:var(--d-surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 4vw 26px;max-height:92vh;max-height:90dvh;overflow:auto}
 .modal h3{font-size:1.1rem;margin-bottom:6px}
 label{display:block;font-size:.72rem;font-weight:800;color:var(--d-muted);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 4px}
 input,select,textarea{width:100%;background:var(--d-card);border:1px solid var(--d-line);color:var(--d-text);border-radius:10px;padding:11px;font-size:1rem;font-family:inherit}
 textarea{min-height:70px;resize:vertical}
-.duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .opcoes{display:flex;gap:6px;flex-wrap:wrap}
 .opcoes button{flex:1;min-width:90px}
 .modal .opcoes .btn.sec.on{background:var(--d-red)!important;color:#fff!important;border-color:var(--d-red)!important}
