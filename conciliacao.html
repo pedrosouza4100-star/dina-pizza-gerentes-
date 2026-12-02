@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<!-- Conciliação bancária — 1ª entrega: Agenda de recebimentos (02/12/2026; servidor Conciliacao.gs no backend, prefixo cnc,
+     projeto projetos/conciliacao/). Rosi (senha própria), Duda (senha do financeiro) e Admin/gestão.
+     Mostra, por dia, quanto TEM QUE CAIR em cada banco a partir das vendas do Alpha, e a taxa do Alpha × a contratada.
+     ?demo=1 mostra um exemplo sem servidor. Sem atualizador.js. -->
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Conciliação — Dina Pizza</title>
+<meta name="theme-color" content="#07090E">
+<link rel="stylesheet" href="dina-tema.css?v=2">
+<link rel="stylesheet" href="dina-painel.css?v=2">
+<script src="dina-painel.js?v=2"></script>
+<script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
+<script src="dina-tema.js?v=1"></script>
+<link rel="icon" href="logo.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+/* PADRÃO CELULAR (iPhone e Android) — regras em PADRAO_CELULAR.md na raiz do dina-pizza-backend */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,svg,video,canvas{max-width:100%}
+input[type=date],input[type=time],input[type=datetime-local],input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+select{max-width:100%}
+@media (hover:none) and (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+/* fim do PADRÃO CELULAR */
+:root{--bg:var(--d-bg);--card:var(--d-card);--surface:var(--d-surface);--border:var(--d-line);--text:var(--d-text);--muted:var(--d-muted);--green:var(--d-green);--yellow:var(--d-yellow);--danger:var(--d-danger);--gold:var(--d-gold)}
+body{background:var(--bg);color:var(--text);font-family:Inter,Arial,sans-serif;min-height:100vh;min-height:100dvh}
+header{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4vw;background:var(--d-surface);border-bottom:1px solid var(--border)}
+.marca{display:flex;align-items:center;gap:10px;font-weight:800}
+.marca img{height:34px;width:34px;object-fit:contain}
+main{padding:16px 4vw 60px;max-width:1100px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+.tit{font-weight:800;font-size:1.02rem;margin-bottom:10px}
+.muted{color:var(--muted);font-size:.82rem}
+label{display:block;font-size:.74rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:10px 0 4px}
+input,select{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px;font-size:.95rem;font-family:inherit}
+.filtros{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 12px;align-items:end}
+.btn{border:none;border-radius:12px;padding:12px 18px;font-weight:800;font-size:.95rem;cursor:pointer;background:var(--d-red);color:#fff;margin-top:12px}
+.btn.sec{background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.btn.peq{padding:7px 12px;font-size:.8rem}
+.dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.dia{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;cursor:pointer}
+.dia.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.dia .d{font-weight:800}
+.dia .v{font-size:1.3rem;font-weight:900;margin:4px 0}
+.banco{display:flex;justify-content:space-between;font-size:.84rem;padding:2px 0;color:var(--d-text2,var(--text))}
+.tab{width:100%;border-collapse:collapse;font-size:.86rem}
+.tab th,.tab td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.tab td.n,.tab th.n{text-align:right;white-space:nowrap}
+.tab-wrap{overflow-x:auto}
+.tag{display:inline-block;border-radius:8px;padding:1px 7px;font-size:.72rem;font-weight:800;margin-left:4px}
+.tag.am{background:rgba(234,179,8,.18);color:var(--d-t-err,var(--yellow))}
+.tag.vm{background:rgba(239,68,68,.18);color:var(--danger)}
+.tag.vd{background:rgba(34,197,94,.18);color:var(--green)}
+.aviso{border-left:4px solid var(--yellow);background:rgba(234,179,8,.08);padding:10px 12px;border-radius:10px;font-size:.85rem;margin-bottom:8px}
+.erro{border-left:4px solid var(--danger);background:rgba(239,68,68,.08);padding:10px 12px;border-radius:10px;font-size:.85rem;margin-bottom:8px}
+.barra{height:8px;background:var(--surface);border-radius:8px;overflow:hidden;margin-top:8px}
+.barra i{display:block;height:100%;background:var(--gold);width:0;transition:width .4s}
+#login{max-width:420px;margin:12vh auto 0}
+@media (max-width:700px){.filtros{grid-template-columns:1fr 1fr}}
+@media (max-width:440px){.filtros{grid-template-columns:1fr}}
+.filtros>div{min-width:0}
+@media (max-width:600px){.tab .w{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca"><img src="logo-emblema.png" alt="Dina Pizza"><span>Conciliação bancária</span></div>
+  <div class="muted" id="quem"></div>
+</header>
+<main>
+  <div id="login" class="card">
+    <div class="tit">Entrar</div>
+    <p class="muted">Senha da Rosi, do financeiro ou do Admin.</p>
+    <label for="lgSenha">Senha</label>
+    <input id="lgSenha" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')entrar()">
+    <button class="btn" onclick="entrar()">Entrar</button>
+    <p class="muted" id="lgMsg" style="margin-top:10px"></p>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="card">
+      <div class="tit">Agenda de recebimentos</div>
+      <p class="muted">Quanto tem que cair em cada banco, dia a dia, pelas vendas do Alpha e pela taxa contratada. Quando os extratos entrarem, esta tela passa a marcar o que caiu.</p>
+      <div class="filtros">
+        <div><label for="fDe">De</label><input id="fDe" type="date"></div>
+        <div><label for="fAte">Até</label><input id="fAte" type="date"></div>
+        <div><label for="fLoja">Loja</label><select id="fLoja"></select></div>
+        <div><button class="btn" style="width:100%" onclick="carregar()">Ver agenda</button></div>
+      </div>
+      <div id="prog" style="display:none"><p class="muted" id="progTxt" style="margin-top:10px"></p><div class="barra"><i id="progBar"></i></div></div>
+    </div>
+    <div id="msgs"></div>
+    <div id="res"></div>
+    <div class="card" id="admBox" style="display:none">
+      <div class="tit">Senha do financeiro (Duda)</div>
+      <p class="muted" id="finSit"></p>
+      <label for="finSenha">Nova senha</label>
+      <input id="finSenha" type="password" autocomplete="new-password">
+      <button class="btn sec" onclick="definirFin()">Salvar a senha do financeiro</button>
+      <p class="muted" id="finMsg" style="margin-top:8px"></p>
+    </div>
+  </div>
+</main>
+<script>
+const SCRIPT_URL='https://script.google.com/macros/s/AKfycby-MpaSNNJ_hb4Vw6X139dBGR_PmBFD8gXJwSfxgbuis9ulOEuN6Rcdg4_D6BbBwuFc/exec';
+const Q=new URLSearchParams(location.search), DEMO=Q.get('demo')==='1';
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return String(h);}
+function ls(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function rs(v){ return 'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function pc(v){ return (Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%'; }
+const SEM=['dom','seg','ter','qua','qui','sex','sáb'];
+function dataBR(d){ const p=d.split('-'), dt=new Date(+p[0],+p[1]-1,+p[2]); return SEM[dt.getDay()]+' '+p[2]+'/'+p[1]; }
+function iso(dt){ return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'); }
+function jsonp(params,ms){ if(DEMO) return Promise.resolve(demo(params)); return new Promise((res,rej)=>{ const cb='cnCb_'+Date.now()+Math.floor(Math.random()*999), s=document.createElement('script');
+  const t=setTimeout(()=>{ delete window[cb]; s.remove(); rej(new Error('tempo')); },ms||90000);
+  window[cb]=j=>{ clearTimeout(t); delete window[cb]; s.remove(); res(j); }; s.onerror=()=>{ clearTimeout(t); delete window[cb]; rej(new Error('rede')); };
+  s.src=SCRIPT_URL+'?'+new URLSearchParams(Object.assign(params,{callback:cb,t:Date.now()})).toString(); document.head.appendChild(s); }); }
+
+let CHAVE=ls('cn_chave'), INFO=null, AG=null, DIA_SEL='';
+async function entrar(){ const s=document.getElementById('lgSenha').value.trim(); if(!s) return; CHAVE=hash(s); if(await iniciar(true)) try{ localStorage.setItem('cn_chave',CHAVE); }catch(e){} }
+function sair(){ try{ localStorage.removeItem('cn_chave'); }catch(e){} location.reload(); }
+async function iniciar(prim){
+  let j=null; try{ j=await jsonp({action:'cncEntrar',chave:CHAVE},30000); }catch(e){ document.getElementById('lgMsg').textContent=prim?'Sem conexão com o servidor. Tente de novo.':''; return false; }
+  if(!j||!j.ok){ document.getElementById('lgMsg').textContent=prim?((j&&j.erro)||'Senha inválida.'):''; try{ localStorage.removeItem('cn_chave'); }catch(e){} return false; }
+  INFO=j; document.getElementById('login').style.display='none'; document.getElementById('app').style.display='block';
+  document.getElementById('quem').innerHTML=({admin:'Admin',rosi:'Rosi',financeiro:'Financeiro'}[j.papel]||'')+(DEMO?' · <b>EXEMPLO</b>':'')+' · <a href="#" onclick="sair();return false" style="color:var(--gold)">Sair</a>';
+  const sel=document.getElementById('fLoja'); sel.innerHTML='<option value="todas">Todas as lojas</option>'+j.lojas.map(l=>'<option'+(l===j.piloto?' selected':'')+'>'+esc(l)+'</option>').join('');
+  const hoje=new Date(); document.getElementById('fDe').value=iso(hoje); const a=new Date(hoje); a.setDate(a.getDate()+6); document.getElementById('fAte').value=iso(a);
+  if(j.papel==='admin'){ document.getElementById('admBox').style.display='block'; document.getElementById('finSit').textContent=j.finDefinida?'A senha do financeiro já está definida. Salvar outra troca a anterior.':'Ainda não tem senha do financeiro. Defina para a Duda entrar.'; }
+  carregar(); return true;
+}
+async function carregar(){
+  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, loja=document.getElementById('fLoja').value;
+  const prog=document.getElementById('prog'), bar=document.getElementById('progBar'), txt=document.getElementById('progTxt');
+  document.getElementById('res').innerHTML=''; document.getElementById('msgs').innerHTML=''; prog.style.display='block'; bar.style.width='5%'; txt.textContent='Lendo as vendas no Alpha…';
+  let j=null, total=0, voltas=0;
+  try{
+    do{ j=await jsonp({action:'cncAgenda',chave:CHAVE,de:de,ate:ate,loja:loja});
+      if(!j||!j.ok) break; voltas++; if(!total) total=j.faltam+j.lidosAgora.length;
+      const feitos=Math.max(0,total-j.faltam); bar.style.width=Math.max(5,Math.round(feitos/Math.max(1,total)*100))+'%';
+      txt.textContent=j.faltam>0?('Lendo as vendas no Alpha… faltam '+j.faltam+' dia(s). Na primeira vez demora mais; depois fica guardado.'):'Pronto.';
+      if(j.erros&&j.erros.length) break;
+    } while(j.faltam>0 && voltas<30);
+  }catch(e){ document.getElementById('msgs').innerHTML='<div class="erro">Sem conexão com o servidor. Tente de novo.</div>'; prog.style.display='none'; return; }
+  prog.style.display='none';
+  if(!j||!j.ok){ document.getElementById('msgs').innerHTML='<div class="erro">'+esc((j&&j.erro)||'Não deu para montar a agenda.')+'</div>'; return; }
+  AG=j; DIA_SEL=''; desenhar();
+}
+function desenhar(){
+  const j=AG, m=[];
+  (j.erros||[]).forEach(e=>m.push('<div class="erro">O Alpha não respondeu ('+esc(e)+'). A agenda mostra o que já estava guardado.</div>'));
+  if(j.faltam>0) m.push('<div class="aviso">Ainda faltam '+j.faltam+' dia(s) de venda para ler. Toque em "Ver agenda" de novo.</div>');
+  (j.avisos||[]).forEach(a=>m.push('<div class="aviso">'+esc(a)+'</div>'));
+  document.getElementById('msgs').innerHTML=m.join('');
+  let h='';
+  const tot=j.dias.reduce((s,d)=>s+d.liquido,0);
+  h+='<div class="card"><div class="tit">Por dia <span class="muted">· '+esc(j.loja==='todas'?'todas as lojas':j.loja)+' · líquido previsto '+rs(tot)+'</span></div>';
+  if(!j.dias.length) h+='<p class="muted">Nada previsto para cair nesse período.</p>';
+  h+='<div class="dias">'+j.dias.map(d=>'<div class="dia'+(DIA_SEL===d.dia?' on':'')+'" onclick="DIA_SEL=DIA_SEL===\''+d.dia+'\'?\'\':\''+d.dia+'\';desenhar()"><div class="d">'+dataBR(d.dia)+'</div><div class="v">'+rs(d.liquido)+'</div>'
+    +Object.keys(d.bancos).sort().map(b=>'<div class="banco"><span>'+esc(b)+'</span><b>'+rs(d.bancos[b].liquido)+'</b></div>').join('')+'</div>').join('')+'</div></div>';
+  const linhas=j.linhas.filter(l=>!DIA_SEL||l.previsto===DIA_SEL);
+  h+='<div class="card"><div class="tit">O que tem que cair'+(DIA_SEL?' em '+dataBR(DIA_SEL)+' <button class="btn sec peq" onclick="DIA_SEL=\'\';desenhar()">ver todos</button>':'')+'</div><div class="tab-wrap"><table class="tab"><tr><th>Dia</th><th>Banco</th><th>Loja</th><th>Forma</th><th class="n w">Vendido</th><th class="n w">Taxa</th><th class="n">Tem que cair</th><th class="w">Vendas de</th></tr>'
+    +linhas.map(l=>'<tr><td>'+dataBR(l.previsto)+'</td><td>'+esc(l.banco)+(l.aConfirmar?'<span class="tag am">a confirmar</span>':'')+'</td><td>'+esc(l.loja)+'</td><td>'+esc(l.nome)+(l.estimado?'<span class="tag am">estimado</span>':'')+(l.semRegra?'<span class="tag vm">conferir</span>':'')
+      +'</td><td class="n w">'+rs(l.bruto)+'</td><td class="n w">'+pc(l.taxa)+'</td><td class="n"><b>'+rs(l.liquido)+'</b></td><td class="muted w">'+l.diasVenda.map(d=>d.slice(8,10)+'/'+d.slice(5,7)).join(', ')+'</td></tr>').join('')
+    +(linhas.length?'':'<tr><td colspan="8" class="muted">Nada nesse dia.</td></tr>')+'</table></div></div>';
+  const dif=j.taxas.filter(t=>t.diferente);
+  h+='<div class="card"><div class="tit">Taxa contratada × taxa no Alpha</div>'+(dif.length?'<p class="muted" style="margin-bottom:8px">Onde o Alpha está com outra taxa cadastrada. Vale conferir o contrato ou o cadastro no Alpha.</p>':'<p class="muted">Nenhuma diferença no período.</p>')
+    +(j.taxas.length?'<div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Forma</th><th class="n">Contratada</th><th class="n">No Alpha</th><th></th></tr>'+j.taxas.map(t=>'<tr><td>'+esc(t.loja)+'</td><td>'+esc(t.nome)+'</td><td class="n">'+pc(t.contratada)+'</td><td class="n">'+pc(t.alpha)+'</td><td>'+(t.diferente?'<span class="tag vm">diferente</span>':'<span class="tag vd">igual</span>')+'</td></tr>').join('')+'</table></div>':'')+'</div>';
+  if(j.semRegra&&j.semRegra.length) h+='<div class="card"><div class="tit">Formas de pagamento sem regra</div><p class="muted" style="margin-bottom:8px">Vieram do Alpha e não sei em que banco caem. Me avise qual é a regra.</p><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Como veio do Alpha</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
+    +j.semRegra.map(s=>'<tr><td>'+esc(s.loja)+'</td><td>'+esc(s.formas.join(', '))+'</td><td class="n">'+s.qtd+'</td><td class="n">'+rs(s.bruto)+'</td></tr>').join('')+'</table></div></div>';
+  document.getElementById('res').innerHTML=h;
+}
+async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
+  try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
+
+// ── exemplo (?demo=1): números inventados, só para ver a tela ──
+function demo(p){
+  if(p.action==='cncEntrar') return {ok:true,papel:'admin',piloto:'Isaac',finDefinida:false,lojas:['Isaac','Água Verde','Araucária','Campo Largo','Capão Raso','Colombo','Expressa','Fazenda Rio Grande','São José dos Pinhais','Uberaba']};
+  if(p.action==='cncSenhaFin') return {ok:true};
+  const regras=[['pix','Pix','Sicredi',0.49,0],['debito','Visa/Master débito','Sicredi',0.57,1],['credito','Visa/Master crédito','Sicredi',1.77,31],['elo_credito','Elo crédito','Sicredi',2.39,31],['alelo_ref','Alelo refeição','Itaú',3.5,30],['sodexo_ref','Sodexo/Pluxee refeição','Santander',3.5,28],['ifood_entrega','iFood (entrega do iFood)','BTG',20.6,30]];
+  const linhas=[], dias={}; const d0=new Date(p.de+'T12:00:00'), d1=new Date(p.ate+'T12:00:00');
+  for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ if(d.getDay()===0||d.getDay()===6) continue; const di=iso(d);
+    regras.forEach((r,i)=>{ const bruto=Math.round((900+((d.getDate()*37+i*91)%1400))*100)/100, liq=Math.round(bruto*(1-r[3]/100)*100)/100, v=new Date(d); v.setDate(v.getDate()-r[4]);
+      linhas.push({id:di+r[0],previsto:di,banco:r[2],loja:p.loja==='todas'?'Isaac':p.loja,regra:r[0],nome:r[1],taxa:r[3],estimado:r[0].indexOf('ifood')===0,bruto:bruto,liquido:liq,diasVenda:[iso(v)]});
+      const x=dias[di]||(dias[di]={dia:di,bruto:0,liquido:0,bancos:{}}); x.bruto+=bruto; x.liquido+=liq; const b=x.bancos[r[2]]||(x.bancos[r[2]]={bruto:0,liquido:0}); b.bruto+=bruto; b.liquido+=liq; }); }
+  return {ok:true,de:p.de,ate:p.ate,loja:p.loja,faltam:0,lidosAgora:[],erros:[],dias:Object.keys(dias).sort().map(k=>dias[k]),linhas:linhas,
+    taxas:[{loja:'Isaac',nome:'Visa/Master crédito',contratada:1.77,alpha:1.99,diferente:true},{loja:'Isaac',nome:'Visa/Master débito',contratada:0.57,alpha:0.57,diferente:false}],
+    semRegra:[{loja:'Isaac',formas:['Cheque'],qtd:1,bruto:85}],avisos:['Feriados ainda não entram no prazo: dia de feriado o depósito costuma passar para o próximo dia útil.','iFood é estimado (comissão + taxa do pagamento online); o repasse real vem no extrato do BTG.']};
+}
+if(CHAVE||DEMO) iniciar(false);
+</script>
+</body>
+</html>
