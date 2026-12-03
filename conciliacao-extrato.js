@@ -120,6 +120,8 @@
     const need = ['loja_id_curto', 'data_repasse_esperada', 'valor', 'impacto_no_repasse', 'tipo_lancamento', 'descricao_lancamento'];
     if (need.some(function (n) { return c(n) < 0; })) return { ok: false, arquivo: nomeArquivo || '', erro: 'esta planilha não é o relatório de conciliação do iFood.' };
     const perfis = (cfg && cfg.perfis) || {}, contas = (cfg && cfg.contas) || {}, rep = {};
+    // 03/12: resumo do mês inteiro (painel do iFood): tudo do relatório, sem olhar a data do repasse
+    const res = { vendas: 0, entradas: 0, comissao: 0, transacao: 0, entrega: 0, anuncios: 0, taxaServico: 0, promocoes: 0, outros: 0, promoLoja: 0, naEntrega: 0, repasse: 0, pctComissao: {} };
     let perfil = '', comp = '', n = 0;
     for (let i = 1; i < linhas.length; i++) {
       const l = linhas[i]; if (!l || !l.length) continue;
@@ -127,6 +129,11 @@
       if (p) perfil = perfil || p;
       if (c('competencia') >= 0 && l[c('competencia')]) comp = comp || String(l[c('competencia')]);
       const imp = String(l[c('impacto_no_repasse')]).toUpperCase();
+      { const tp = String(l[c('tipo_lancamento')]), ds = String(l[c('descricao_lancamento')]), vv = numero(l[c('valor')]);
+        if (ds === 'Comissão do iFood') { if (c('base_calculo') >= 0) res.vendas = n2(res.vendas + numero(l[c('base_calculo')])); if (c('percentual_taxa') >= 0) { const pc = String(Math.round(numero(l[c('percentual_taxa')]) * 1000) / 10); res.pctComissao[pc] = (res.pctComissao[pc] || 0) + 1; } }
+        if (imp === 'SIM') { const kk = compIfood(tp, ds); res[kk] = n2(res[kk] + vv); res.repasse = n2(res.repasse + vv); }
+        else if (/^Promoção custeada pela loja/i.test(ds)) res.promoLoja = n2(res.promoLoja - vv);
+        else if (tp === 'Entrada Financeira') res.naEntrega = n2(res.naEntrega + vv); }
       const d = diaIfood(l[c('data_repasse_esperada')]); if (!d) continue;
       // 03/12: pago na entrega (dinheiro ou máquina da loja) = entrada com impacto NÃO: vai direto para a loja, não entra no repasse
       if (imp !== 'SIM') { if (String(l[c('tipo_lancamento')]) === 'Entrada Financeira') { const r0 = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {}, naEntrega: 0 }); r0.naEntrega = n2((r0.naEntrega || 0) + numero(l[c('valor')])); } continue; }
@@ -137,7 +144,84 @@
     if (!perfil) return { ok: false, arquivo: nomeArquivo || '', erro: 'não achei o número do perfil do iFood nesse relatório.' };
     const pf = perfis[perfil] || {}, ct = contas[pf.conta] || {};
     return { ok: true, tipo: 'ifood', arquivo: nomeArquivo || '', perfil: perfil, loja: pf.loja || '', conta: pf.conta || '', contaNome: ct.nome || '',
-      competencia: comp, repasses: rep, lancamentos: n, aviso: pf.conta ? '' : 'perfil ' + perfil + ' não está na lista de perfis' };
+      competencia: comp, repasses: rep, lancamentos: n, resumo: res, aviso: pf.conta ? '' : 'perfil ' + perfil + ' não está na lista de perfis' };
+  }
+
+  // ── relatório de anúncios do iFood (Portal do Parceiro › Anúncios › desempenho; aba Resumo) ──
+  function moeda(v) { if (typeof v === 'number') return v; const s = String(v || '').replace(/[^\d,.-]/g, ''); return numero(s); }
+  function diaBR(s) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || '')); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+  function lerAds(linhas, nomeArquivo) {
+    let h = -1; for (let i = 0; i < Math.min(linhas.length, 5); i++) if ((linhas[i] || []).some(function (x) { return String(x).trim() === 'Total investido'; })) { h = i; break; }
+    if (h < 0) return { ok: false, arquivo: nomeArquivo || '', erro: 'esta planilha não é o relatório de conciliação do iFood nem o de anúncios.' };
+    const H = linhas[h].map(function (x) { return String(x || '').trim(); }), c = function (n) { return H.indexOf(n); };
+    let geral = null, sec = null, de = '', ate = '';
+    for (let i = h + 1; i < linhas.length; i++) { const l = linhas[i] || [], a = String(l[0] || '').trim(), d = diaBR(a);
+      if (d) { if (!de || d < de) de = d; if (!ate || d > ate) ate = d; } if (a === 'Geral') geral = l; if (/^M[ée]trica secund/i.test(a)) sec = l; }
+    // o ROAS e o custo por pedido são os que o próprio iFood informa (linha "Métrica secundária"); só sem ela é que se calcula
+    const txtSec = sec ? sec.map(function (x) { return String(x || ''); }).join(' | ') : '';
+    const mR = /ROAS\s*([\d.,]+)\s*X/i.exec(txtSec), mC = /Custo por pedido:\s*R\$\s*([\d.,]+)/i.exec(txtSec.replace(/\u00a0/g, ' '));
+    if (!geral || c('Total investido') < 0) return { ok: false, arquivo: nomeArquivo || '', erro: 'não achei a linha "Geral" no relatório de anúncios.' };
+    const inv = moeda(geral[c('Total investido')]), vend = c('Vendas via Anúncios') >= 0 ? moeda(geral[c('Vendas via Anúncios')]) : 0;
+    const ped = c('Pedidos via anuncios') >= 0 ? Number(geral[c('Pedidos via anuncios')]) || 0 : 0, nov = c('Novos clientes') >= 0 ? Number(geral[c('Novos clientes')]) || 0 : 0;
+    return { ok: true, tipo: 'ads', arquivo: nomeArquivo || '', investido: n2(inv), vendas: n2(vend), pedidos: ped, novos: nov, de: de, ate: ate,
+      roas: mR ? numero(mR[1]) : inv > 0 ? Math.round(vend / inv * 10) / 10 : 0, roasDoIfood: !!mR, custoPedido: mC ? numero(mC[1]) : ped > 0 ? n2(inv / ped) : 0, mes: de.slice(0, 7) };
+  }
+
+  // ── painel do iFood: custo, investimento, anúncios e ranking (só com os relatórios carregados) ──
+  // limites combinados com o Robson (03/12): investimento (anúncios + promoção paga pela loja) ÷ vendas: verde até 5%, amarelo até 8%, vermelho até 11%, acima = acima do limite
+  function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
+  function painelIfood(arquivos, cfg, cmvPct, mes) {
+    const perfis = (cfg && cfg.perfis) || {}, rels = {}, meses = {};
+    arquivos.forEach(function (a) { if (a.ok && a.tipo === 'ifood' && a.resumo && a.competencia) { meses[a.competencia] = 1; rels[a.perfil + '|' + a.competencia] = a; } });
+    const lista = Object.keys(meses).sort(); if (!lista.length) return null;
+    if (!mes || !meses[mes]) mes = lista[lista.length - 1];
+    const cmv = (Number(cmvPct) || 0) / 100, porPerfil = {};
+    Object.keys(rels).forEach(function (k) { const a = rels[k]; if (a.competencia !== mes) return; porPerfil[a.perfil] = a; });
+    // anúncios: o relatório de anúncios é ligado ao perfil cujo gasto com anúncios (relatório do iFood) é igual ao "Total investido"; sem igual exato = escolher
+    const ads = [], adsSem = [], vistosAds = {};
+    arquivos.forEach(function (a) {
+      if (!a.ok || a.tipo !== 'ads') return;
+      const ch = [a.investido, a.vendas, a.pedidos, a.de, a.ate].join('|'); if (vistosAds[ch] && a.investido > 0) return; vistosAds[ch] = 1; // o mesmo relatório escolhido 2 vezes
+      if (a.mes && a.mes !== mes) return;
+      if (!(a.investido > 0)) { adsSem.push(a); return; }
+      let p = a.perfilEscolhido || '';
+      if (!p) { const iguais = Object.keys(porPerfil).filter(function (q) { return Math.abs(-porPerfil[q].resumo.anuncios - a.investido) < 0.01; }); if (iguais.length === 1) p = iguais[0]; }
+      ads.push({ a: a, perfil: p });
+    });
+    const lojas = {}, linhasAds = [];
+    Object.keys(porPerfil).forEach(function (p) {
+      const r = porPerfil[p].resumo, lj = porPerfil[p].loja || ('perfil ' + p), L = lojas[lj] || (lojas[lj] = { loja: lj, vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, perfis: [], ads: [] });
+      const custo = n2(-(r.repasse - r.entradas) + r.promoLoja); // tudo o que sai do repasse (menos o que o iFood devolve) + promoção paga pela loja
+      L.vendas = n2(L.vendas + r.vendas); L.custo = n2(L.custo + custo); L.anuncios = n2(L.anuncios - r.anuncios); L.promoLoja = n2(L.promoLoja + r.promoLoja);
+      L.invest = n2(L.anuncios + L.promoLoja); L.ifood = n2(L.ifood + r.promocoes); L.perfis.push(p);
+    });
+    ads.forEach(function (x) {
+      const pf = perfis[x.perfil] || {}, taxa = (pf.taxa || 13.6) / 100, be = Math.round(1 / Math.max(0.05, 1 - cmv - taxa) * 10) / 10;
+      const cor = !x.perfil ? '' : x.a.roas < be ? 'vermelho' : x.a.roas < be * 1.5 ? 'amarelo' : 'verde';
+      const ln = { arquivo: x.a.arquivo, perfil: x.perfil, loja: pf.loja || (porPerfil[x.perfil] || {}).loja || '', investido: x.a.investido, vendas: x.a.vendas, pedidos: x.a.pedidos, novos: x.a.novos,
+        roas: x.a.roas, custoPedido: x.a.custoPedido, equilibrio: be, cor: cor, taxa: pf.taxa || 13.6 };
+      linhasAds.push(ln); if (ln.loja && lojas[ln.loja]) lojas[ln.loja].ads.push(ln);
+    });
+    const tot = { vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, exclusividade: 0 };
+    Object.keys(porPerfil).forEach(function (p) { const r = porPerfil[p].resumo; if (r.pctComissao['11']) tot.exclusividade = n2(tot.exclusividade + r.vendas * 0.01); });
+    const ranking = Object.keys(lojas).map(function (k) {
+      const L = lojas[k], pc = function (v) { return L.vendas ? Math.round(v / L.vendas * 1000) / 10 : 0; };
+      ['vendas', 'custo', 'invest', 'anuncios', 'promoLoja', 'ifood'].forEach(function (f) { tot[f] = n2(tot[f] + L[f]); });
+      L.custoPct = pc(L.custo); L.investPct = pc(L.invest); L.anunciosPct = pc(L.anuncios); L.promoLojaPct = pc(L.promoLoja);
+      L.sobra = Math.round((100 - cmv * 100 - L.custoPct) * 10) / 10; L.corInvest = corInvest(L.investPct);
+      L.parteIfood = (L.ifood + L.invest) ? Math.round(L.ifood / (L.ifood + L.invest) * 100) : 0;
+      const piorAds = L.ads.reduce(function (w, x) { return !w || ['verde', 'amarelo', 'vermelho'].indexOf(x.cor) > ['verde', 'amarelo', 'vermelho'].indexOf(w.cor) ? x : w; }, null);
+      L.recAnuncios = !L.ads.length ? '' : piorAds.cor === 'vermelho' ? 'pausar' : piorAds.cor === 'amarelo' ? 'ajustar' : 'manter';
+      return L;
+    }).sort(function (a, b) { return b.sobra - a.sobra; });
+    ranking.forEach(function (L, i) { L.posicao = i + 1; });
+    const pt = function (v) { return tot.vendas ? Math.round(v / tot.vendas * 1000) / 10 : 0; };
+    tot.custoPct = pt(tot.custo); tot.investPct = pt(tot.invest); tot.corInvest = corInvest(tot.investPct); tot.sobra = Math.round((100 - cmv * 100 - tot.custoPct) * 10) / 10;
+    tot.parteIfood = (tot.ifood + tot.invest) ? Math.round(tot.ifood / (tot.ifood + tot.invest) * 100) : 0;
+    const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p]; }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
+    const semAds = Object.keys(porPerfil).filter(function (p) { return porPerfil[p].resumo.anuncios < 0 && !linhasAds.some(function (x) { return x.perfil === p; }); }).map(function (p) { return p + ' (' + porPerfil[p].loja + ')'; });
+    return { mes: mes, meses: lista, cmv: cmvPct, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
+      adsNaoLigados: ads.filter(function (x) { return !x.perfil; }).map(function (x) { return x.a; }), adsZerados: adsSem.length, semRelatorio: semRel, semAnuncio: semAds };
   }
   // quarta-feira da semana de pagamento do iFood em que a entrada cai (entra de quarta até a terça seguinte)
   function quartaDe(d) { let x = d, g = 0; while (new Date(x + 'T12:00:00').getDay() !== 3 && g++ < 7) x = somaDias(x, -1); return x; }
@@ -147,7 +231,7 @@
     const regras = (cfg.regras || []).map(function (r) { return { tipo: r.tipo, grupo: r.grupo || '', banco: r.banco || '', re: new RegExp(r.re, 'i') }; });
     const contasIf = (cfg.ifood && cfg.ifood.contas) || {};
     arquivos.forEach(function (a) {
-      if (!a.ok || a.tipo === 'ifood') return;
+      if (!a.ok || a.tipo) return; // OFX não tem tipo; iFood e anúncios não passam aqui
       a.bancoNome = (cfg.bancos || {})[a.banco] || ('Banco ' + a.banco);
       a.ifoodConta = ''; Object.keys(contasIf).forEach(function (k) { if (contasIf[k].final && contasIf[k].final === a.contaFim && a.bancoNome === contasIf[k].banco) a.ifoodConta = k; });
       // conta do iFood no BTG: pelo CNPJ que aparece nos créditos de cartão
@@ -174,6 +258,7 @@
   function resumoArquivos(arquivos) {
     return arquivos.map(function (a) {
       if (!a.ok) return { arquivo: a.arquivo, ok: false, erro: a.erro };
+      if (a.tipo === 'ads') return { arquivo: a.arquivo, ok: true, tipo: 'ads', de: a.de, ate: a.ate, investido: a.investido, roas: a.roas };
       if (a.tipo === 'ifood') return { arquivo: a.arquivo, ok: true, tipo: 'ifood', perfil: a.perfil, loja: a.loja, conta: a.contaNome, competencia: a.competencia,
         repasses: Object.keys(a.repasses).length, aviso: a.aviso };
       const t = { venda: 0, interna: 0, saida: 0, outros: 0, ignorar: 0 }, n = { venda: 0, interna: 0, saida: 0, outros: 0, ignorar: 0 };
@@ -223,7 +308,7 @@
     }
     // até que dia cada banco tem extrato
     const fimBanco = {};
-    arquivos.forEach(function (a) { if (a.ok && a.tipo !== 'ifood' && a.fim && (!fimBanco[a.bancoNome] || a.fim > fimBanco[a.bancoNome])) fimBanco[a.bancoNome] = a.fim; });
+    arquivos.forEach(function (a) { if (a.ok && !a.tipo && a.fim && (!fimBanco[a.bancoNome] || a.fim > fimBanco[a.bancoNome])) fimBanco[a.bancoNome] = a.fim; });
     (agenda.linhas || []).forEach(function (l) {
       if (l.previsto < de || l.previsto > ate) return;
       if (temRel && /^ifood/.test(l.conf || '')) return; // o relatório do iFood manda
@@ -231,7 +316,7 @@
       d.esperado = n2(d.esperado + l.liquido);
     });
     arquivos.forEach(function (a) {
-      if (!a.ok || a.tipo === 'ifood') return;
+      if (!a.ok || a.tipo) return;
       a.linhas.forEach(function (l) {
         if (l.tipo !== 'venda') return;
         // iFood: a entrada vale para a quarta da semana (o cartão pode cair num lançamento separado, no mesmo dia ou depois)
@@ -274,7 +359,7 @@
     // entradas que não são venda nem entre empresas (para alguém olhar), juntas pelo texto sem números
     const outros = {}, internas = {}, saidas = {};
     arquivos.forEach(function (a) {
-      if (!a.ok || a.tipo === 'ifood') return;
+      if (!a.ok || a.tipo) return;
       a.linhas.forEach(function (l) {
         if (l.dia < de || l.dia > ate) return;
         if (l.tipo === 'outros') { const k = a.bancoNome + '|' + l.memo.replace(/\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 48); const o = outros[k] || (outros[k] = { banco: a.bancoNome, texto: k.split('|')[1], qtd: 0, valor: 0 }); o.qtd++; o.valor = n2(o.valor + l.valor); }
@@ -291,12 +376,12 @@
   // período coberto pelos extratos (para sugerir o mesmo período na agenda; a agenda vai até 31 dias)
   function periodo(arquivos) {
     let ini = '', fim = '';
-    arquivos.forEach(function (a) { if (!a.ok || a.tipo === 'ifood') return; if (a.ini && (!ini || a.ini < ini)) ini = a.ini; if (a.fim && (!fim || a.fim > fim)) fim = a.fim; });
+    arquivos.forEach(function (a) { if (!a.ok || a.tipo) return; if (a.ini && (!ini || a.ini < ini)) ini = a.ini; if (a.fim && (!fim || a.fim > fim)) fim = a.fim; });
     if (ini && fim && somaDias(ini, 30) < fim) fim = somaDias(ini, 30);
     return { de: ini, ate: fim };
   }
 
   const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero,
-    lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe };
+    lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
   if (typeof module !== 'undefined' && module.exports) module.exports = CNCX; else raiz.CNCX = CNCX;
 })(typeof window !== 'undefined' ? window : this);

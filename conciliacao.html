@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=3"></script>
+<script src="conciliacao-extrato.js?v=4"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -61,6 +61,60 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .tag.vd{background:rgba(34,197,94,.18);color:var(--green)}
 .tag.az{background:rgba(59,130,246,.18);color:var(--d-blue,#60a5fa)}
 .tag.cz{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
+/* painel do iFood (03/12) */
+.ifp-topo{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;justify-content:space-between}
+.ifp-topo .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.ifp-topo label{font-size:.8rem}
+.ifp-topo input,.ifp-topo select{width:auto;min-width:90px}
+.ifp-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;margin-top:12px}
+.ifp-nums>div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.ifp-nums .r{font-size:.78rem;color:var(--muted)}
+.ifp-nums .v{font-size:1.25rem;font-weight:800;white-space:nowrap}
+.ifp-nums .s{font-size:.78rem;color:var(--muted)}
+.ifp-barra{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface);border:1px solid var(--border)}
+.ifp-barra i{display:block;height:100%}
+.ifp-sobra{display:flex;align-items:center;gap:6px;min-width:120px}
+.ifp-sobra i{display:block;height:10px;border-radius:3px;background:var(--green)}
+.ifp-sobra i.neg{background:var(--danger)}
+.tag.ac{background:var(--danger);color:#fff}
+.ifp-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.78rem;color:var(--muted);margin-top:8px}
+.soimp{display:none}
+.rkc{display:none}
+.rkc>div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:8px}
+.rkc .l1{display:flex;justify-content:space-between;gap:8px;font-weight:800}
+.rkc .l2{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.82rem;margin-top:4px}
+.rkc .l3{font-size:.78rem;color:var(--muted);margin-top:6px}
+@media (max-width:600px){ .rk-wrap{display:none} .rkc{display:block} }
+@media print{ .rk-wrap{display:block!important} .rkc{display:none!important} }
+@media print{
+  body *{visibility:hidden}
+  #ifp,#ifp *{visibility:visible}
+  #ifp{position:absolute;left:0;top:0;width:100%;background:#fff;color:#111}
+  #ifp .card,#ifp .ifp-nums>div{background:#fff;border-color:#bbb;color:#111}
+  #ifp .muted,#ifp .r,#ifp .s{color:#444}
+  #ifp .tab th,#ifp .tab td{border-color:#ccc;color:#111}
+  #ifp .tit,#ifp b,#ifp .v{color:#111!important}
+  #ifp{font-size:11px}
+  #ifp .tab{font-size:10.5px}
+  #ifp .tab td div{max-width:none!important}
+  #ifp .rk{table-layout:fixed}
+  #ifp .rk th:nth-child(1){width:4%}
+  #ifp .rk th:nth-child(2){width:33%}
+  #ifp .rk th:nth-child(3){width:15%}
+  #ifp .rk th:nth-child(4){width:9%}
+  #ifp .rk th:nth-child(5){width:16%}
+  #ifp .rk th:nth-child(6){width:14%}
+  #ifp .rk th:nth-child(7){width:9%}
+  #ifp .rk td{white-space:normal!important}
+  #ifp .rk td.n{white-space:nowrap!important}
+  #ifp .ifp-sobra{min-width:0}
+  #ifp .rk tr{break-inside:avoid}
+  #ifp .ifp-nums{grid-template-columns:repeat(3,1fr)}
+  .noimp{display:none!important}
+  .soimp{display:flex!important;align-items:center;gap:10px;margin-bottom:10px}
+  .soimp img{height:42px}
+  .tab-wrap{overflow:visible!important}
+}
 .grp{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-top:10px}
 .grp>summary{list-style:none;cursor:pointer;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
 .grp>summary::-webkit-details-marker{display:none}
@@ -122,6 +176,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
       <label class="subir" for="extArq">📄 Escolher extratos (.ofx) e relatórios do iFood (.xlsx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label>
       <div id="extArqs"></div>
     </div>
+    <div id="ifp"></div>
     <div id="msgs"></div>
     <div id="res"></div>
     <div class="card" id="admBox" style="display:none">
@@ -223,7 +278,9 @@ async function extDeBuffer(nome,b){
     if(typeof DecompressionStream==='undefined') return {ok:false,arquivo:f.name,erro:'este aparelho não consegue abrir planilha .xlsx. Use o computador ou atualize o navegador.'};
     let linhas=null; try{ linhas=await CNCX.lerXlsx(b); }catch(e){ return {ok:false,arquivo:f.name,erro:'é um arquivo compactado (.zip): abra ele e escolha o .ofx que está dentro.'}; }
     if(!INFO.extrato.ifood) return {ok:false,arquivo:f.name,erro:'o servidor ainda não lê o relatório do iFood. Peça para colar o Conciliacao.gs novo.'};
-    return CNCX.lerIfood(linhas,f.name,INFO.extrato.ifood);
+    const ri=CNCX.lerIfood(linhas,f.name,INFO.extrato.ifood);
+    if(!ri.ok&&/não é o relatório/.test(ri.erro||'')) return CNCX.lerAds(linhas,f.name); // relatório de anúncios do iFood (03/12)
+    return ri;
   }
   const r=CNCX.lerOfx(extTextoDe(b),f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX nem relatório do iFood.'; return r;
 }
@@ -270,9 +327,10 @@ async function extRestaurar(){
 }
 async function extEsquecer(){ await extEsquecerTudo(); EXT=[]; extArqsDesenhar(); if(AG) desenhar(); }
 function extArqsDesenhar(){
+  try{ ifpDesenhar(); }catch(e){ document.getElementById('ifp').innerHTML='<div class="erro">Não consegui montar o painel do iFood.</div>'; }
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
   const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
-  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
+  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ads'?'<b>Anúncios iFood</b> · '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · investido '+rs(a.investido)+(a.investido>0?' · ROAS '+String(a.roas).replace('.',',')+'x':' · sem anúncio no período'):a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
     +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>'+extSugestaoHtml():'');
 }
 const EXT_SIT={caiu:['vd','caiu'],diferenca:['vm','diferença'],pendente:['am','pendente'],sem_previsao:['az','sem previsão'],aguardando:['cz','ainda não chegou no extrato'],sem_extrato:['cz','sem extrato']};
@@ -305,6 +363,68 @@ function extCompsHtml(c,naEnt){ const tot=Object.keys(c).reduce((s,k)=>s+c[k],0)
   return '<div class="tit" style="margin-top:12px;font-size:14px">Como o iFood chegou nesse valor <span class="muted">(repasses do período)</span></div><div class="tab-wrap"><table class="tab td">'
     +EXT_COMP.filter(x=>c[x[0]]).map(x=>'<tr><td>'+x[1]+'</td><td class="n">'+nbDif(c[x[0]])+'</td></tr>').join('')+'<tr><td><b>Repasse</b></td><td class="n"><b>'+nb(tot)+'</b></td></tr>'
     +(naEnt?'<tr><td>Pago na entrega, direto na loja <span class="muted">(dinheiro ou máquina da loja; não passa pelo banco do iFood)</span></td><td class="n">'+nb(naEnt)+'</td></tr><tr><td><b>Total recebido do iFood (repasse + na loja)</b></td><td class="n"><b>'+nb(tot+naEnt)+'</b></td></tr>':'')+'</table></div>'; }
+// ── painel do iFood: custo e investimento (03/12; números só dos relatórios carregados) ──
+let IFP_MES='', IFP_CMV=(function(){ try{ return Number(localStorage.getItem('cn_cmv'))||38; }catch(e){ return 38; } })();
+const IFP_COR={verde:['vd','até 5%'],amarelo:['am','5% a 8%'],vermelho:['vm','8% a 11%'],acima:['ac','acima do limite (11%)']};
+const IFP_REC={manter:['vd','manter'],ajustar:['am','ajustar'],pausar:['vm','pausar']};
+function ifpPc(v){ return (Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%'; }
+function ifpX(v){ return String(v).replace('.',',')+'x'; }
+function ifpMes(m){ const p=String(m||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:m; }
+function ifpCmv(v){ IFP_CMV=Math.max(0,Math.min(90,Number(String(v).replace(',','.'))||0)); try{ localStorage.setItem('cn_cmv',String(IFP_CMV)); }catch(e){} ifpDesenhar(); }
+function ifpEscolher(i,p){ const a=EXT.filter(x=>x.ok&&x.tipo==='ads')[i]; if(a){ a.perfilEscolhido=p; ifpDesenhar(); } }
+function ifpMotivo(L){
+  const m=[], w=L.ads.slice().sort((a,b)=>['verde','amarelo','vermelho'].indexOf(b.cor)-['verde','amarelo','vermelho'].indexOf(a.cor))[0];
+  if(w) m.push('Anúncios: ROAS '+ifpX(w.roas)+(L.ads.length>1?' no perfil '+w.perfil:'')+' (empate '+ifpX(w.equilibrio)+'), custo de R$ '+nb(w.custoPedido)+' por pedido');
+  else m.push('Sem anúncio no mês');
+  m.push('Investimento '+ifpPc(L.investPct)+' das vendas ('+ifpPc(L.anunciosPct)+' anúncios + '+ifpPc(L.promoLojaPct)+' promoção paga pela loja)');
+  return m.join('. ')+'.';
+}
+function ifpDesenhar(){
+  const box=document.getElementById('ifp'); if(!box) return;
+  const cfg=(INFO&&INFO.extrato&&INFO.extrato.ifood)||null;
+  const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES):null;
+  if(!P){ box.innerHTML=''; return; }
+  IFP_MES=P.mes; const T=P.tot, cor=c=>{ const x=IFP_COR[c]||['cz',c]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; };
+  const maxS=Math.max(1,...P.ranking.map(L=>Math.abs(L.sobra)));
+  let h='<div class="card"><div class="soimp"><img src="logo-emblema.png" alt=""><div><b>Dina Pizza · iFood: custo e investimento</b><br><span class="muted">'+ifpMes(P.mes)+' · CMV '+ifpPc(P.cmv)+'</span></div></div>'
+    +'<div class="ifp-topo"><div><div class="tit" style="margin:0">iFood: custo e investimento · '+ifpMes(P.mes)+'</div><p class="muted" style="margin:4px 0 0">Pelos relatórios de conciliação e de anúncios do iFood carregados acima.</p></div>'
+    +'<div class="ctl noimp">'+(P.meses.length>1?'<div><label for="ifpMes">Mês</label><select id="ifpMes" onchange="IFP_MES=this.value;ifpDesenhar()">'+P.meses.map(m=>'<option value="'+m+'"'+(m===P.mes?' selected':'')+'>'+ifpMes(m)+'</option>').join('')+'</select></div>':'')
+    +'<div><label for="ifpCmv">CMV médio (%)</label><input id="ifpCmv" type="number" min="0" max="90" step="0.5" value="'+P.cmv+'" onchange="ifpCmv(this.value)"></div>'
+    +'<div><button class="btn" onclick="window.print()">Gerar PDF para reunião</button></div></div></div>';
+  h+='<div class="ifp-nums">'
+    +'<div><div class="r">Vendas no iFood</div><div class="v">'+rs(T.vendas)+'</div></div>'
+    +'<div><div class="r">Custo efetivo do iFood</div><div class="v">'+ifpPc(T.custoPct)+'</div><div class="s">comissão, taxas, entrega, anúncios e promoções da loja, menos o que o iFood pagou</div></div>'
+    +'<div><div class="r">Investimento da Dina</div><div class="v">'+rs(T.invest)+'</div><div class="s">'+ifpPc(T.investPct)+' das vendas '+cor(T.corInvest)+'</div></div>'
+    +'<div><div class="r">Promoções pagas pelo iFood</div><div class="v">'+rs(T.ifood)+'</div><div class="s">parte do iFood no investimento: '+T.parteIfood+'%</div></div>'
+    +'<div><div class="r">Exclusividade (1 ponto de comissão)</div><div class="v">'+rs(T.exclusividade)+'</div><div class="s">perfis com 11% (contrato: 12% sem exclusividade)</div></div>'
+    +'<div><div class="r">Sobra de cada R$ 100 vendidos</div><div class="v">R$ '+nb(T.sobra)+'</div><div class="s">depois do CMV e do custo do iFood, antes de mão de obra e custos fixos</div></div></div>';
+  // Dina × iFood
+  const tI=Math.max(1,T.invest+T.ifood);
+  h+='<div class="tit" style="margin-top:16px;font-size:15px">Quanto a Dina investe × quanto o iFood investe</div>'
+    +'<div class="ifp-barra"><i style="width:'+(T.invest/tI*100)+'%;background:var(--danger)"></i><i style="width:'+(T.ifood/tI*100)+'%;background:var(--green)"></i></div>'
+    +'<div class="ifp-leg"><span>Dina (anúncios + promoção paga pela loja): <b>'+rs(T.invest)+'</b></span><span>iFood (promoções pagas pelo iFood): <b>'+rs(T.ifood)+'</b></span></div>';
+  // ranking
+  h+='<div class="tit" style="margin-top:16px;font-size:15px">Ranking das lojas</div><p class="muted" style="margin:0 0 6px">Ordem pela sobra de cada R$ 100 vendidos no iFood (CMV '+ifpPc(P.cmv)+'). Recomendação dos anúncios pelo ROAS do iFood × o ponto de empate do perfil.</p>'
+    +'<div class="rkc">'+P.ranking.map(L=>'<div><div class="l1"><span>'+L.posicao+'º '+esc(L.loja)+'</span><span style="white-space:nowrap'+(L.sobra<0?';color:var(--danger)':'')+'">R$ '+nb(L.sobra)+' por R$ 100</span></div>'
+      +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
+      +'<div class="l3">'+esc(ifpMotivo(L))+'</div></div>').join('')+'</div>'
+    +'<div class="tab-wrap rk-wrap"><table class="tab rk"><tr><th>#</th><th>Loja</th><th class="n">Vendas</th><th class="n">Custo efetivo</th><th>Investimento</th><th>Sobra por R$ 100</th><th>Anúncios</th></tr>'
+    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'</td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</td>'
+      +'<td><div class="ifp-sobra"><i class="'+(L.sobra<0?'neg':'')+'" style="width:'+Math.round(Math.abs(L.sobra)/maxS*90)+'px"></i><span style="white-space:nowrap">R$ '+nb(L.sobra)+'</span></div></td>'
+      +'<td style="white-space:nowrap">'+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'<span class="muted">sem anúncio</span>')+'</td></tr>').join('')+'</table></div>'
+    +'<div class="ifp-leg"><span>Investimento: '+cor('verde')+' '+cor('amarelo')+' '+cor('vermelho')+' '+cor('acima')+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';
+  // anúncios por perfil
+  if(P.anuncios.length) h+='<div class="tit" style="margin-top:16px;font-size:15px">Anúncios por perfil</div><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Perfil</th><th class="n">Investido</th><th class="n">Vendas pelo anúncio</th><th class="n">Pedidos</th><th class="n">Clientes novos</th><th class="n">ROAS</th><th class="n">Empate</th><th class="n">Custo por pedido</th></tr>'
+    +P.anuncios.map(a=>'<tr><td>'+esc(a.loja||'?')+'</td><td>'+esc(a.perfil||'?')+'</td><td class="n">'+rs(a.investido)+'</td><td class="n">'+rs(a.vendas)+'</td><td class="n">'+a.pedidos+'</td><td class="n">'+a.novos+'</td><td class="n"><span class="tag '+({verde:'vd',amarelo:'am',vermelho:'vm'}[a.cor]||'cz')+'">'+ifpX(a.roas)+'</span></td><td class="n">'+ifpX(a.equilibrio)+'</td><td class="n">'+rs(a.custoPedido)+'</td></tr>').join('')+'</table></div>';
+  // avisos (o que falta ou não bateu: perguntar, não deduzir)
+  const av=[];
+  if(P.semRelatorio.length) av.push('Falta o relatório de conciliação do iFood destes perfis: '+P.semRelatorio.join(', ')+'.');
+  if(P.semAnuncio.length) av.push('Estes perfis tiveram anúncio no relatório do iFood, mas falta o relatório de anúncios: '+P.semAnuncio.join(', ')+'.');
+  const adsLista=EXT.filter(x=>x.ok&&x.tipo==='ads');
+  P.adsNaoLigados.forEach(a=>{ const i=adsLista.indexOf(a); av.push('O relatório de anúncios "'+esc(a.arquivo)+'" (investido '+rs(a.investido)+') não bate com nenhum perfil. De qual perfil é? <select class="noimp" style="width:auto" onchange="ifpEscolher('+i+',this.value)"><option value="">escolher</option>'+Object.keys(cfg.perfis).map(p=>'<option value="'+p+'">'+esc(cfg.perfis[p].loja)+' · '+p+'</option>').join('')+'</select>'); });
+  if(av.length) h+=av.map(t=>'<div class="aviso" style="margin-top:10px">'+t+'</div>').join('');
+  box.innerHTML=h+'</div>';
+}
 async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
 
