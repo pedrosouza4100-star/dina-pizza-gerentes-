@@ -152,7 +152,7 @@ function jsonp(params,ms){ if(DEMO) return Promise.resolve(demo(params)); return
 
 let CHAVE=ls('cn_chave'), INFO=null, AG=null, DIA_SEL='', EXT=[];
 async function entrar(){ const s=document.getElementById('lgSenha').value.trim(); if(!s) return; CHAVE=hash(s); if(await iniciar(true)) try{ localStorage.setItem('cn_chave',CHAVE); }catch(e){} }
-function sair(){ try{ localStorage.removeItem('cn_chave'); }catch(e){} location.reload(); }
+function sair(){ try{ localStorage.removeItem('cn_chave'); }catch(e){} extEsquecerTudo().finally(()=>location.reload()); }
 async function iniciar(prim){
   let j=null; try{ j=await jsonp({action:'cncEntrar',chave:CHAVE},30000); }catch(e){ document.getElementById('lgMsg').textContent=prim?'Sem conexão com o servidor. Tente de novo.':''; return false; }
   if(!j||!j.ok){ document.getElementById('lgMsg').textContent=prim?((j&&j.erro)||'Senha inválida.'):''; try{ localStorage.removeItem('cn_chave'); }catch(e){} return false; }
@@ -161,7 +161,7 @@ async function iniciar(prim){
   const sel=document.getElementById('fLoja'); sel.innerHTML='<option value="todas">Todas as lojas</option>'+j.lojas.map(l=>'<option'+(l===j.piloto?' selected':'')+'>'+esc(l)+'</option>').join('');
   const hoje=new Date(); document.getElementById('fDe').value=iso(hoje); const a=new Date(hoje); a.setDate(a.getDate()+6); document.getElementById('fAte').value=iso(a);
   if(j.papel==='admin'){ document.getElementById('admBox').style.display='block'; document.getElementById('finSit').textContent=j.finDefinida?'A senha do financeiro já está definida. Salvar outra troca a anterior.':'Ainda não tem senha do financeiro. Defina para a Duda entrar.'; }
-  carregar(); return true;
+  carregar(); extRestaurar(); return true;
 }
 async function carregar(){
   const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, loja=document.getElementById('fLoja').value;
@@ -212,8 +212,9 @@ function desenhar(){
 function extTextoDe(b){ let s=new TextDecoder('utf-8').decode(b); if(s.indexOf('\uFFFD')>=0) try{ s=new TextDecoder('windows-1252').decode(b); }catch(e){} return s; }
 async function extTexto(f){ return extTextoDe(await f.arrayBuffer()); }
 // 04/12: .xlsx (começa com PK) = relatório de conciliação do iFood
-async function extArquivo(f){
-  const b=await f.arrayBuffer(), u=new Uint8Array(b);
+async function extArquivo(f){ return extDeBuffer(f.name, await f.arrayBuffer()); }
+async function extDeBuffer(nome,b){
+  const f={name:nome}, u=new Uint8Array(b);
   if(u[0]===0x50&&u[1]===0x4b){
     if(typeof DecompressionStream==='undefined') return {ok:false,arquivo:f.name,erro:'este aparelho não consegue abrir planilha .xlsx. Use o computador ou atualize o navegador.'};
     let linhas=null; try{ linhas=await CNCX.lerXlsx(b); }catch(e){ return {ok:false,arquivo:f.name,erro:'é um arquivo compactado (.zip): abra ele e escolha o .ofx que está dentro.'}; }
@@ -226,12 +227,14 @@ async function extLer(files){
   const box=document.getElementById('extArqs'); if(!files||!files.length) return;
   if(!INFO||!INFO.extrato){ box.innerHTML='<div class="erro">O servidor ainda não tem a leitura de extrato. Peça para colar o Conciliacao.gs novo.</div>'; return; }
   box.innerHTML='<p class="muted" style="margin-top:10px">Lendo…</p>';
-  const lidos=[]; for(const f of Array.from(files)){ try{ lidos.push(await extArquivo(f)); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
+  const lidos=[], bufs={}; for(const f of Array.from(files)){ try{ const b=await f.arrayBuffer(); bufs[f.name]=b; lidos.push(await extDeBuffer(f.name,b)); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
   // junta com os que já estavam (mesmo arquivo = troca; mesmo perfil e mês do iFood = troca)
   // 03/12: o mesmo relatório do iFood (mesmo perfil e mês) escolhido mais de uma vez na mesma seleção fica uma vez só
   const vistos={}, unicos=[]; for(let i=lidos.length-1;i>=0;i--){ const a=lidos[i], k=a.ok&&a.tipo==='ifood'?'if|'+a.perfil+'|'+a.competencia:'arq|'+a.arquivo; if(vistos[k]) continue; vistos[k]=1; unicos.unshift(a); }
   const nomes=unicos.map(a=>a.arquivo), chIf=unicos.filter(a=>a.ok&&a.tipo==='ifood').map(a=>a.perfil+'|'+a.competencia);
+  const saem=EXT.filter(a=>!(nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)));
   EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(unicos);
+  saem.forEach(a=>extIdbApagar(a.arquivo)); unicos.forEach(a=>{ if(a.ok&&bufs[a.arquivo]) extIdbGuardar(a.arquivo,bufs[a.arquivo]); });
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
   extArqsDesenhar();
   if(AG) desenhar();
@@ -245,11 +248,28 @@ function extSugestaoHtml(){
   const br=d=>d.slice(8)+'/'+d.slice(5,7);
   return '<div class="aviso" style="margin-top:10px">Os extratos vão de '+br(per.de)+' a '+br(per.ate)+'. A agenda está em '+(de?br(de):'?')+' a '+(ate?br(ate):'?')+(loja==='todas'?'':' ('+esc(loja)+')')+'. <button class="btn sec peq" onclick="extUsarPeriodo(\''+per.de+'\',\''+per.ate+'\')">Usar o período dos extratos</button></div>';
 }
-function extTirar(i){ EXT.splice(i,1); extArqsDesenhar(); if(AG) desenhar(); }
+function extTirar(i){ const a=EXT[i]; if(a) extIdbApagar(a.arquivo); EXT.splice(i,1); extArqsDesenhar(); if(AG) desenhar(); }
+// 03/12: lembra os arquivos SÓ neste aparelho (IndexedDB do navegador; nada vai para o servidor), por até 45 dias
+const EXT_IDB='conciliacao_arquivos', EXT_DIAS=45;
+function extIdb(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open(EXT_IDB,1); r.onupgradeneeded=()=>r.result.createObjectStore('arq',{keyPath:'nome'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+async function extIdbOp(modo,fn){ const db=await extIdb(); return new Promise((res,rej)=>{ const tx=db.transaction('arq',modo), st=tx.objectStore('arq'); const r=fn(st); tx.oncomplete=()=>{ db.close(); res(r&&r.result); }; tx.onerror=()=>{ db.close(); rej(tx.error); }; }); }
+function extIdbGuardar(nome,buf){ return extIdbOp('readwrite',st=>st.put({nome:nome,buf:buf,ms:Date.now()})).catch(()=>{}); }
+function extIdbApagar(nome){ return extIdbOp('readwrite',st=>st.delete(nome)).catch(()=>{}); }
+function extEsquecerTudo(){ return extIdbOp('readwrite',st=>st.clear()).catch(()=>{}); }
+async function extRestaurar(){
+  if(!INFO||!INFO.extrato) return;
+  let itens=[]; try{ itens=(await extIdbOp('readonly',st=>st.getAll()))||[]; }catch(e){ return; }
+  const limite=Date.now()-EXT_DIAS*86400000, lidos=[];
+  for(const it of itens){ if(!it||it.ms<limite){ if(it) extIdbApagar(it.nome); continue; } if(EXT.some(a=>a.arquivo===it.nome)) continue; try{ const r=await extDeBuffer(it.nome,it.buf); if(r.ok) lidos.push(r); }catch(e){} }
+  if(!lidos.length) return;
+  EXT=EXT.concat(lidos); CNCX.classificar(EXT,INFO.extrato); extArqsDesenhar(); if(AG) desenhar();
+}
+async function extEsquecer(){ await extEsquecerTudo(); EXT=[]; extArqsDesenhar(); if(AG) desenhar(); }
 function extArqsDesenhar(){
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
   const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
-  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'+extSugestaoHtml():'');
+  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
+    +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>'+extSugestaoHtml():'');
 }
 const EXT_SIT={caiu:['vd','caiu'],diferenca:['vm','diferença'],pendente:['am','pendente'],sem_previsao:['az','sem previsão'],aguardando:['cz','ainda não chegou no extrato'],sem_extrato:['cz','sem extrato']};
 function extTag(s){ const x=EXT_SIT[s]||['cz',s]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; }
