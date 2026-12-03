@@ -119,7 +119,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
     <div class="card" id="extCard">
       <div class="tit">Conferir com o extrato</div>
       <p class="muted">Escolha os extratos OFX baixados do banco (pode escolher vários de uma vez: Sicredi, Itaú, Santander e as contas do BTG). O extrato é lido só neste aparelho: nada é enviado nem guardado.</p>
-      <label class="subir" for="extArq">📄 Escolher extratos (.ofx)<input id="extArq" type="file" accept=".ofx,.OFX,application/x-ofx,text/plain" multiple onchange="extLer(this.files)"></label>
+      <label class="subir" for="extArq">📄 Escolher extratos (.ofx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label>
       <div id="extArqs"></div>
     </div>
     <div id="msgs"></div>
@@ -205,12 +205,16 @@ function desenhar(){
   document.getElementById('res').innerHTML=h;
 }
 // ── conferência com o extrato (conciliacao-extrato.js) ──
+// 02/12 noite: no celular (iPhone e Android) o "accept" com .ofx apaga os extratos na hora de escolher (o celular não conhece o tipo).
+// Então só o computador filtra; no celular abre qualquer arquivo e a leitura confere se é OFX.
+(function(){ try{ const cel=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+  if(!cel) document.getElementById('extArq').setAttribute('accept','.ofx,.OFX,application/x-ofx,text/plain'); }catch(e){} })();
 async function extTexto(f){ const b=await f.arrayBuffer(); let s=new TextDecoder('utf-8').decode(b); if(s.indexOf('\uFFFD')>=0) try{ s=new TextDecoder('windows-1252').decode(b); }catch(e){} return s; }
 async function extLer(files){
   const box=document.getElementById('extArqs'); if(!files||!files.length) return;
   if(!INFO||!INFO.extrato){ box.innerHTML='<div class="erro">O servidor ainda não tem a leitura de extrato. Peça para colar o Conciliacao.gs novo.</div>'; return; }
   box.innerHTML='<p class="muted" style="margin-top:10px">Lendo…</p>';
-  const lidos=[]; for(const f of Array.from(files)){ try{ lidos.push(CNCX.lerOfx(await extTexto(f),f.name)); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
+  const lidos=[]; for(const f of Array.from(files)){ try{ const t=await extTexto(f); if(/^PK/.test(t)){ lidos.push({ok:false,arquivo:f.name,erro:'é um arquivo compactado (.zip): abra ele e escolha o .ofx que está dentro.'}); continue; } const r=CNCX.lerOfx(t,f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX. Baixe o extrato do banco no formato OFX.'; lidos.push(r); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
   // junta com os que já estavam (mesmo arquivo = troca)
   const nomes=lidos.map(a=>a.arquivo); EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0).concat(lidos);
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
