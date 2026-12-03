@@ -172,7 +172,7 @@ async function carregar(){
     do{ j=await jsonp({action:'cncAgenda',chave:CHAVE,de:de,ate:ate,loja:loja});
       if(!j||!j.ok) break; voltas++; if(!total) total=j.faltam+j.lidosAgora.length;
       const feitos=Math.max(0,total-j.faltam); bar.style.width=Math.max(5,Math.round(feitos/Math.max(1,total)*100))+'%';
-      txt.textContent=j.faltam>0?('Lendo as vendas no Alpha… faltam '+j.faltam+' dia(s). Na primeira vez demora mais; depois fica guardado.'):'Pronto.';
+      txt.textContent=j.faltam>0?('Lendo as vendas no Alpha… faltam '+j.faltam+' dia(s). '+(INFO&&INFO.historico&&INFO.historico.gatilho?'O servidor também está lendo sozinho: pode fechar e voltar mais tarde.':'Na primeira vez demora mais; depois fica guardado.')):'Pronto.';
       if(j.erros&&j.erros.length) break;
     } while(j.faltam>0 && voltas<30);
   }catch(e){ document.getElementById('msgs').innerHTML='<div class="erro">Sem conexão com o servidor. Tente de novo.</div>'; prog.style.display='none'; return; }
