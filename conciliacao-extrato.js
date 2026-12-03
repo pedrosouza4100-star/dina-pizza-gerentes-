@@ -2,6 +2,8 @@
 // Tudo acontece NO NAVEGADOR: o extrato não é enviado ao servidor nem guardado (tem nome e CPF de cliente nos Pix).
 // As regras de leitura (quais textos são venda de cada banco, entre empresas etc.) vêm do servidor (cncEntrar.extrato),
 // que fica no repositório privado. Usado pelo conciliacao.html. Teste: projetos/conciliacao/testes/ (backend).
+// 04/12/2026: lê também o relatório de conciliação do iFood (.xlsx, um por perfil e mês) com um leitor de .xlsx próprio
+// (sem biblioteca de fora) e confere o iFood conta por conta do BTG, juntando as entradas da quarta até a terça seguinte.
 (function (raiz) {
   'use strict';
 
@@ -39,12 +41,113 @@
     return { ok: true, arquivo: nomeArquivo || '', banco: banco, contaFim: conta.replace(/\D/g, '').slice(-4), ini: ini, fim: fim, linhas: linhas };
   }
 
+  // ── leitor de .xlsx (zip + XML), só o necessário para o relatório do iFood ──
+  async function inflar(bytes) {
+    const ds = new DecompressionStream('deflate-raw');
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer());
+  }
+  function zipEntradas(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let e = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('não é xlsx');
+    const n = dv.getUint16(e + 10, true), out = {}; let p = dv.getUint32(e + 16, true);
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      out[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl))] = { met: dv.getUint16(p + 10, true), csz: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) };
+      p += 46 + nl + xl + cl;
+    }
+    return { dv: dv, u8: u8, ent: out };
+  }
+  async function zipTexto(z, nome) {
+    const e = z.ent[nome]; if (!e) return '';
+    const ini = e.off + 30 + z.dv.getUint16(e.off + 26, true) + z.dv.getUint16(e.off + 28, true), dados = z.u8.subarray(ini, ini + e.csz);
+    const raw = e.met === 0 ? dados : e.met === 8 ? await inflar(dados) : null;
+    if (!raw) throw new Error('compressão desconhecida');
+    return new TextDecoder('utf-8').decode(raw);
+  }
+  function xmlTxt(s) {
+    return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&#x([0-9a-f]+);/gi, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }).replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(+d); }).replace(/&amp;/g, '&');
+  }
+  function textos(x) { return (x.match(/<t(?:\s[^>]*)?>[\s\S]*?<\/t>/g) || []).map(function (t) { return xmlTxt(t.replace(/^<t(?:\s[^>]*)?>/, '').replace(/<\/t>$/, '')); }).join(''); }
+  function colNum(r) { let n = 0; const l = /^[A-Z]+/.exec(r || ''); if (!l) return -1; for (let i = 0; i < l[0].length; i++) n = n * 26 + l[0].charCodeAt(i) - 64; return n - 1; }
+  // devolve as linhas da 1ª planilha como listas de valores
+  async function lerXlsx(buffer) {
+    const z = zipEntradas(new Uint8Array(buffer));
+    const ss = (await zipTexto(z, 'xl/sharedStrings.xml')).match(/<si>[\s\S]*?<\/si>/g) || [];
+    const comp = ss.map(textos);
+    const folha = Object.keys(z.ent).filter(function (k) { return /^xl\/worksheets\/[^/]+\.xml$/.test(k); }).sort()[0];
+    if (!folha) throw new Error('sem planilha');
+    const xml = await zipTexto(z, folha), linhas = [];
+    (xml.match(/<row\b[\s\S]*?<\/row>/g) || []).forEach(function (row) {
+      const l = []; let seq = 0; const re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g; let m;
+      while ((m = re.exec(row))) {
+        const at = m[1], ref = /\br="([A-Z]+\d+)"/.exec(at), t = (/\bt="([^"]+)"/.exec(at) || [])[1] || 'n', corpo = m[2] || '';
+        const col = ref ? colNum(ref[1]) : seq; seq = col + 1;
+        const v = (/<v>([\s\S]*?)<\/v>/.exec(corpo) || [])[1];
+        let val = '';
+        if (t === 's') val = comp[+v] != null ? comp[+v] : '';
+        else if (t === 'inlineStr') val = textos(corpo);
+        else if (t === 'str' || t === 'e') val = xmlTxt(v || '');
+        else if (t === 'b') val = v === '1';
+        else val = v == null || v === '' ? '' : Number(v);
+        l[col] = val;
+      }
+      for (let i = 0; i < l.length; i++) if (l[i] === undefined) l[i] = '';
+      linhas.push(l);
+    });
+    return linhas;
+  }
+
+  // ── relatório de conciliação do iFood (portal do parceiro: um arquivo por perfil e mês) ──
+  function diaIfood(v) {
+    if (typeof v === 'number' && v > 20000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.toISOString().slice(0, 10); }
+    const s = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
+  }
+  function compIfood(tipo, desc) {
+    if (tipo === 'Entrada Financeira') return 'entradas';
+    if (/^Comiss/i.test(desc)) return 'comissao';
+    if (/Taxa de transa/i.test(desc)) return 'transacao';
+    if (/entrega/i.test(desc)) return 'entrega';
+    if (/an[uú]ncio/i.test(desc)) return 'anuncios';
+    if (/Taxa de servi/i.test(desc)) return 'taxaServico';
+    if (/custeada pel[oa] (iFood|Ind[uú]stria)/i.test(desc)) return 'promocoes';
+    return 'outros';
+  }
+  function lerIfood(linhas, nomeArquivo, cfg) {
+    const H = (linhas[0] || []).map(function (x) { return String(x || '').trim(); }), c = function (n) { return H.indexOf(n); };
+    const need = ['loja_id_curto', 'data_repasse_esperada', 'valor', 'impacto_no_repasse', 'tipo_lancamento', 'descricao_lancamento'];
+    if (need.some(function (n) { return c(n) < 0; })) return { ok: false, arquivo: nomeArquivo || '', erro: 'esta planilha não é o relatório de conciliação do iFood.' };
+    const perfis = (cfg && cfg.perfis) || {}, contas = (cfg && cfg.contas) || {}, rep = {};
+    let perfil = '', comp = '', n = 0;
+    for (let i = 1; i < linhas.length; i++) {
+      const l = linhas[i]; if (!l || !l.length) continue;
+      const p = String(l[c('loja_id_curto')] === '' ? '' : l[c('loja_id_curto')]).replace(/\.0+$/, '');
+      if (p) perfil = perfil || p;
+      if (c('competencia') >= 0 && l[c('competencia')]) comp = comp || String(l[c('competencia')]);
+      if (String(l[c('impacto_no_repasse')]).toUpperCase() !== 'SIM') continue;
+      const d = diaIfood(l[c('data_repasse_esperada')]); if (!d) continue;
+      const v = numero(l[c('valor')]), k = compIfood(String(l[c('tipo_lancamento')]), String(l[c('descricao_lancamento')]));
+      const r = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {} });
+      r.valor = n2(r.valor + v); r.comps[k] = n2((r.comps[k] || 0) + v); n++;
+    }
+    if (!perfil) return { ok: false, arquivo: nomeArquivo || '', erro: 'não achei o número do perfil do iFood nesse relatório.' };
+    const pf = perfis[perfil] || {}, ct = contas[pf.conta] || {};
+    return { ok: true, tipo: 'ifood', arquivo: nomeArquivo || '', perfil: perfil, loja: pf.loja || '', conta: pf.conta || '', contaNome: ct.nome || '',
+      competencia: comp, repasses: rep, lancamentos: n, aviso: pf.conta ? '' : 'perfil ' + perfil + ' não está na lista de perfis' };
+  }
+  // quarta-feira da semana de pagamento do iFood em que a entrada cai (entra de quarta até a terça seguinte)
+  function quartaDe(d) { let x = d, g = 0; while (new Date(x + 'T12:00:00').getDay() !== 3 && g++ < 7) x = somaDias(x, -1); return x; }
+
   // classifica as linhas de todos os arquivos com as regras do servidor
   function classificar(arquivos, cfg) {
     const regras = (cfg.regras || []).map(function (r) { return { tipo: r.tipo, grupo: r.grupo || '', banco: r.banco || '', re: new RegExp(r.re, 'i') }; });
+    const contasIf = (cfg.ifood && cfg.ifood.contas) || {};
     arquivos.forEach(function (a) {
-      if (!a.ok) return;
+      if (!a.ok || a.tipo === 'ifood') return;
       a.bancoNome = (cfg.bancos || {})[a.banco] || ('Banco ' + a.banco);
+      a.ifoodConta = ''; Object.keys(contasIf).forEach(function (k) { if (contasIf[k].final && contasIf[k].final === a.contaFim && a.bancoNome === contasIf[k].banco) a.ifoodConta = k; });
       // conta do iFood no BTG: pelo CNPJ que aparece nos créditos de cartão
       let ifoodGrupo = '';
       a.linhas.forEach(function (l) { const c = /CNPJ:?\s*(32111808\d{6})/i.exec(l.memo); if (c && cfg.ifoodCnpj && cfg.ifoodCnpj[c[1]]) ifoodGrupo = cfg.ifoodCnpj[c[1]]; });
@@ -69,6 +172,8 @@
   function resumoArquivos(arquivos) {
     return arquivos.map(function (a) {
       if (!a.ok) return { arquivo: a.arquivo, ok: false, erro: a.erro };
+      if (a.tipo === 'ifood') return { arquivo: a.arquivo, ok: true, tipo: 'ifood', perfil: a.perfil, loja: a.loja, conta: a.contaNome, competencia: a.competencia,
+        repasses: Object.keys(a.repasses).length, aviso: a.aviso };
       const t = { venda: 0, interna: 0, saida: 0, outros: 0, ignorar: 0 }, n = { venda: 0, interna: 0, saida: 0, outros: 0, ignorar: 0 };
       a.linhas.forEach(function (l) { t[l.tipo] = n2((t[l.tipo] || 0) + l.valor); n[l.tipo] = (n[l.tipo] || 0) + 1; });
       return { arquivo: a.arquivo, ok: true, banco: a.bancoNome, contaFim: a.contaFim, ini: a.ini, fim: a.fim, linhas: a.linhas.length, total: t, qtd: n,
@@ -89,28 +194,60 @@
       ordem.push(id);
       return (grupos[id] = { id: id, nome: g.nome, banco: g.banco, tolPct: g.tolPct || 2, acumulado: !!g.acumulado, estimado: !!g.estimado, nota: g.nota || '', dias: {}, fimExtrato: '' });
     }
-    (cfg.grupos || []).forEach(function (g) { grupo(g.id); });
+    // 04/12: com relatório do iFood, o iFood é conferido por conta do BTG (o estimado sai)
+    const rels = {}; arquivos.forEach(function (a) { if (a.ok && a.tipo === 'ifood' && a.conta) rels[a.perfil + '|' + a.competencia] = a; });
+    const temRel = Object.keys(rels).length > 0, cIf = cfg.ifood || {}, contasIf = cIf.contas || {}, perfisIf = cIf.perfis || {};
+    (cfg.grupos || []).forEach(function (g) { if (!(temRel && /^ifood/.test(g.id))) grupo(g.id); });
+    if (temRel) {
+      Object.keys(contasIf).forEach(function (k) {
+        const lojas = [], faltam = [];
+        Object.keys(perfisIf).forEach(function (p) { if (perfisIf[p].conta !== k) return; if (lojas.indexOf(perfisIf[p].loja) < 0) lojas.push(perfisIf[p].loja);
+          if (!Object.keys(rels).some(function (r) { return r.split('|')[0] === p; })) faltam.push(p + ' (' + perfisIf[p].loja + ')'); });
+        const ct = contasIf[k], id = 'ifc_' + k;
+        ordem.push(id);
+        grupos[id] = { id: id, nome: 'iFood · ' + ct.nome + ' · ' + lojas.join(', '), banco: ct.banco, tolPct: 1, acumulado: false, estimado: false, relatorio: true,
+          nota: faltam.length ? 'Falta o relatório do iFood destes perfis: ' + faltam.join(', ') + '. Sem ele, o "tinha que cair" fica menor.' : '',
+          dias: {}, fimExtrato: '', comps: {}, conta: k };
+      });
+      Object.keys(rels).forEach(function (r) {
+        const a = rels[r], g = grupos['ifc_' + a.conta]; if (!g) return;
+        Object.keys(a.repasses).forEach(function (d) {
+          if (d < de || d > ate) return;
+          const x = a.repasses[d], dd = g.dias[d] || (g.dias[d] = { dia: d, esperado: 0, caiu: 0, qtdCaiu: 0 });
+          dd.esperado = n2(dd.esperado + x.valor);
+          Object.keys(x.comps).forEach(function (k) { g.comps[k] = n2((g.comps[k] || 0) + x.comps[k]); });
+        });
+      });
+    }
     // até que dia cada banco tem extrato
     const fimBanco = {};
-    arquivos.forEach(function (a) { if (a.ok && a.fim && (!fimBanco[a.bancoNome] || a.fim > fimBanco[a.bancoNome])) fimBanco[a.bancoNome] = a.fim; });
+    arquivos.forEach(function (a) { if (a.ok && a.tipo !== 'ifood' && a.fim && (!fimBanco[a.bancoNome] || a.fim > fimBanco[a.bancoNome])) fimBanco[a.bancoNome] = a.fim; });
     (agenda.linhas || []).forEach(function (l) {
       if (l.previsto < de || l.previsto > ate) return;
+      if (temRel && /^ifood/.test(l.conf || '')) return; // o relatório do iFood manda
       const g = grupo(l.conf || 'sem_grupo'), d = g.dias[l.previsto] || (g.dias[l.previsto] = { dia: l.previsto, esperado: 0, caiu: 0, qtdCaiu: 0 });
       d.esperado = n2(d.esperado + l.liquido);
     });
     arquivos.forEach(function (a) {
-      if (!a.ok) return;
+      if (!a.ok || a.tipo === 'ifood') return;
       a.linhas.forEach(function (l) {
-        if (l.tipo !== 'venda' || l.dia < de || l.dia > ate) return;
-        const g = grupo(l.grupo), d = g.dias[l.dia] || (g.dias[l.dia] = { dia: l.dia, esperado: 0, caiu: 0, qtdCaiu: 0 });
+        if (l.tipo !== 'venda') return;
+        // iFood: a entrada vale para a quarta da semana (o cartão pode cair num lançamento separado, no mesmo dia ou depois)
+        const ehIfood = /^ifood/.test(l.grupo), dia = ehIfood ? quartaDe(l.dia) : l.dia;
+        if (dia < de || dia > ate) return;
+        let gid = l.grupo;
+        if (ehIfood && temRel) { if (!a.ifoodConta || !grupos['ifc_' + a.ifoodConta]) return; gid = 'ifc_' + a.ifoodConta; }
+        const g = grupo(gid), d = g.dias[dia] || (g.dias[dia] = { dia: dia, esperado: 0, caiu: 0, qtdCaiu: 0 });
         d.caiu = n2(d.caiu + l.valor); d.qtdCaiu++;
         if (!g.fimExtrato || a.fim > g.fimExtrato) g.fimExtrato = a.fim;
       });
+      // conta do iFood com extrato carregado: vale como "tem extrato" mesmo sem entrada no período
+      if (temRel && a.ifoodConta && grupos['ifc_' + a.ifoodConta]) { const g = grupos['ifc_' + a.ifoodConta]; if (!g.fimExtrato || a.fim > g.fimExtrato) g.fimExtrato = a.fim; }
     });
     const saida = [];
     ordem.forEach(function (id) {
       const g = grupos[id];
-      g.fimExtrato = g.fimExtrato || fimBanco[g.banco] || '';
+      g.fimExtrato = g.fimExtrato || (g.relatorio ? '' : fimBanco[g.banco]) || '';
       const dias = Object.keys(g.dias).sort().map(function (k) { return g.dias[k]; }).filter(function (d) { return d.esperado || d.caiu; });
       let acum = 0, totE = 0, totC = 0;
       const cont = { caiu: 0, diferenca: 0, pendente: 0, sem_previsao: 0, aguardando: 0, sem_extrato: 0 };
@@ -130,12 +267,12 @@
       const difTot = n2(totC - totE), tolTot = Math.max(5, Math.abs(totE) * g.tolPct / 100);
       const sitTot = !g.fimExtrato ? 'sem_extrato' : (!totE && !totC) ? 'aguardando' : Math.abs(difTot) <= tolTot ? 'caiu' : 'diferenca';
       saida.push({ id: g.id, nome: g.nome, banco: g.banco, estimado: g.estimado, acumulado: g.acumulado, nota: g.nota, fimExtrato: g.fimExtrato,
-        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias });
+        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias, relatorio: !!g.relatorio, comps: g.comps || null });
     });
     // entradas que não são venda nem entre empresas (para alguém olhar), juntas pelo texto sem números
     const outros = {}, internas = {}, saidas = {};
     arquivos.forEach(function (a) {
-      if (!a.ok) return;
+      if (!a.ok || a.tipo === 'ifood') return;
       a.linhas.forEach(function (l) {
         if (l.dia < de || l.dia > ate) return;
         if (l.tipo === 'outros') { const k = a.bancoNome + '|' + l.memo.replace(/\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 48); const o = outros[k] || (outros[k] = { banco: a.bancoNome, texto: k.split('|')[1], qtd: 0, valor: 0 }); o.qtd++; o.valor = n2(o.valor + l.valor); }
@@ -152,11 +289,12 @@
   // período coberto pelos extratos (para sugerir o mesmo período na agenda; a agenda vai até 31 dias)
   function periodo(arquivos) {
     let ini = '', fim = '';
-    arquivos.forEach(function (a) { if (!a.ok) return; if (a.ini && (!ini || a.ini < ini)) ini = a.ini; if (a.fim && (!fim || a.fim > fim)) fim = a.fim; });
+    arquivos.forEach(function (a) { if (!a.ok || a.tipo === 'ifood') return; if (a.ini && (!ini || a.ini < ini)) ini = a.ini; if (a.fim && (!fim || a.fim > fim)) fim = a.fim; });
     if (ini && fim && somaDias(ini, 30) < fim) fim = somaDias(ini, 30);
     return { de: ini, ate: fim };
   }
 
-  const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero };
+  const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero,
+    lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = CNCX; else raiz.CNCX = CNCX;
 })(typeof window !== 'undefined' ? window : this);

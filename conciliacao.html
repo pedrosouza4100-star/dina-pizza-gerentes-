@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=1"></script>
+<script src="conciliacao-extrato.js?v=2"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -118,8 +118,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
     </div>
     <div class="card" id="extCard">
       <div class="tit">Conferir com o extrato</div>
-      <p class="muted">Escolha os extratos OFX baixados do banco (pode escolher vários de uma vez: Sicredi, Itaú, Santander e as contas do BTG). O extrato é lido só neste aparelho: nada é enviado nem guardado.</p>
-      <label class="subir" for="extArq">📄 Escolher extratos (.ofx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label>
+      <p class="muted">Escolha os extratos OFX baixados do banco (pode escolher vários de uma vez: Sicredi, Itaú, Santander e as contas do BTG) e, se tiver, os relatórios de conciliação do iFood (.xlsx, um por perfil). Tudo é lido só neste aparelho: nada é enviado nem guardado.</p>
+      <label class="subir" for="extArq">📄 Escolher extratos (.ofx) e relatórios do iFood (.xlsx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label>
       <div id="extArqs"></div>
     </div>
     <div id="msgs"></div>
@@ -208,15 +208,28 @@ function desenhar(){
 // 02/12 noite: no celular (iPhone e Android) o "accept" com .ofx apaga os extratos na hora de escolher (o celular não conhece o tipo).
 // Então só o computador filtra; no celular abre qualquer arquivo e a leitura confere se é OFX.
 (function(){ try{ const cel=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
-  if(!cel) document.getElementById('extArq').setAttribute('accept','.ofx,.OFX,application/x-ofx,text/plain'); }catch(e){} })();
-async function extTexto(f){ const b=await f.arrayBuffer(); let s=new TextDecoder('utf-8').decode(b); if(s.indexOf('\uFFFD')>=0) try{ s=new TextDecoder('windows-1252').decode(b); }catch(e){} return s; }
+  if(!cel) document.getElementById('extArq').setAttribute('accept','.ofx,.OFX,application/x-ofx,text/plain,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }catch(e){} })();
+function extTextoDe(b){ let s=new TextDecoder('utf-8').decode(b); if(s.indexOf('\uFFFD')>=0) try{ s=new TextDecoder('windows-1252').decode(b); }catch(e){} return s; }
+async function extTexto(f){ return extTextoDe(await f.arrayBuffer()); }
+// 04/12: .xlsx (começa com PK) = relatório de conciliação do iFood
+async function extArquivo(f){
+  const b=await f.arrayBuffer(), u=new Uint8Array(b);
+  if(u[0]===0x50&&u[1]===0x4b){
+    if(typeof DecompressionStream==='undefined') return {ok:false,arquivo:f.name,erro:'este aparelho não consegue abrir planilha .xlsx. Use o computador ou atualize o navegador.'};
+    let linhas=null; try{ linhas=await CNCX.lerXlsx(b); }catch(e){ return {ok:false,arquivo:f.name,erro:'é um arquivo compactado (.zip): abra ele e escolha o .ofx que está dentro.'}; }
+    if(!INFO.extrato.ifood) return {ok:false,arquivo:f.name,erro:'o servidor ainda não lê o relatório do iFood. Peça para colar o Conciliacao.gs novo.'};
+    return CNCX.lerIfood(linhas,f.name,INFO.extrato.ifood);
+  }
+  const r=CNCX.lerOfx(extTextoDe(b),f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX nem relatório do iFood.'; return r;
+}
 async function extLer(files){
   const box=document.getElementById('extArqs'); if(!files||!files.length) return;
   if(!INFO||!INFO.extrato){ box.innerHTML='<div class="erro">O servidor ainda não tem a leitura de extrato. Peça para colar o Conciliacao.gs novo.</div>'; return; }
   box.innerHTML='<p class="muted" style="margin-top:10px">Lendo…</p>';
-  const lidos=[]; for(const f of Array.from(files)){ try{ const t=await extTexto(f); if(/^PK/.test(t)){ lidos.push({ok:false,arquivo:f.name,erro:'é um arquivo compactado (.zip): abra ele e escolha o .ofx que está dentro.'}); continue; } const r=CNCX.lerOfx(t,f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX. Baixe o extrato do banco no formato OFX.'; lidos.push(r); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
-  // junta com os que já estavam (mesmo arquivo = troca)
-  const nomes=lidos.map(a=>a.arquivo); EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0).concat(lidos);
+  const lidos=[]; for(const f of Array.from(files)){ try{ lidos.push(await extArquivo(f)); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
+  // junta com os que já estavam (mesmo arquivo = troca; mesmo perfil e mês do iFood = troca)
+  const nomes=lidos.map(a=>a.arquivo), chIf=lidos.filter(a=>a.ok&&a.tipo==='ifood').map(a=>a.perfil+'|'+a.competencia);
+  EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(lidos);
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
   extArqsDesenhar();
   const per=CNCX.periodo(EXT), loja=document.getElementById('fLoja').value;
@@ -227,7 +240,8 @@ async function extLer(files){
 function extTirar(i){ EXT.splice(i,1); extArqsDesenhar(); if(AG) desenhar(); }
 function extArqsDesenhar(){
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
-  box.innerHTML=r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>':'';
+  const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
+  box.innerHTML=r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>':'';
 }
 const EXT_SIT={caiu:['vd','caiu'],diferenca:['vm','diferença'],pendente:['am','pendente'],sem_previsao:['az','sem previsão'],aguardando:['cz','ainda não chegou no extrato'],sem_extrato:['cz','sem extrato']};
 function extTag(s){ const x=EXT_SIT[s]||['cz',s]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; }
@@ -238,14 +252,14 @@ function extConferenciaHtml(){
   if(!EXT.length||!AG) return '';
   if(AG.loja!=='todas') return '<div class="aviso">Para conferir com o extrato, escolha <b>Todas as lojas</b>: o banco recebe da rede toda junta.</div>';
   const c=CNCX.conferir(AG,EXT,INFO.extrato); let h='<div class="card"><div class="tit">Conferência com o extrato <span class="muted">· '+dataBR(c.de)+' a '+dataBR(c.ate)+'</span></div>'
-    +'<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
+    +'<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada; no iFood com relatório, o que o próprio iFood diz que vai pagar. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
   if(!c.grupos.length) h+='<p class="muted" style="margin-top:8px">Nada para conferir nesse período.</p>';
   c.grupos.forEach(g=>{
-    h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+'</div></div>'
+    h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+'</div></div>'
       +'<div class="gd">'+extDif(g.dif)+'<br>'+extTag(g.sit)+'</div></summary><div class="corpo">'+(g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')
       +'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n'+(g.acumulado?' w':'')+'">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
       +g.dias.map(d=>'<tr class="s-'+d.sit+'"><td>'+d.dia.slice(8)+'/'+d.dia.slice(5,7)+'<br>'+extTag(d.sit)+'</td><td class="n">'+nb(d.esperado)+'</td><td class="n">'+nb(d.caiu)+'</td><td class="n'+(g.acumulado?' w':'')+'">'+nbDif(d.dif)+'</td>'+(g.acumulado?'<td class="n">'+nbDif(d.acumulado)+'</td>':'')+'</tr>').join('')
-      +'</table></div></div></details>';
+      +'</table></div>'+(g.comps?extCompsHtml(g.comps):'')+'</div></details>';
   });
   if(c.outros.length) h+='<details class="grp"><summary><div><div class="gn">Entradas que não sei o que são</div><div class="gv">Me avise o que é cada uma para eu ensinar a ferramenta</div></div><div class="gd">'+rs(c.outros.reduce((s,o)=>s+o.valor,0))+'</div></summary><div class="corpo"><div class="tab-wrap"><table class="tab"><tr><th>Banco</th><th>Como aparece</th><th class="n">Vezes</th><th class="n">Valor</th></tr>'
     +c.outros.map(o=>'<tr><td>'+esc(o.banco)+'</td><td>'+esc(o.texto)+'</td><td class="n">'+o.qtd+'</td><td class="n">'+rs(o.valor)+'</td></tr>').join('')+'</table></div></div></details>';
@@ -253,6 +267,11 @@ function extConferenciaHtml(){
     +Array.from(new Set(c.internas.map(x=>x.banco).concat(c.saidas.map(x=>x.banco)))).map(b=>{ const i=c.internas.find(x=>x.banco===b)||{entrou:0,saiu:0}, s=c.saidas.find(x=>x.banco===b)||{valor:0}; return '<tr><td>'+esc(b)+'</td><td class="n">'+nb(i.entrou)+'</td><td class="n">'+nb(Math.abs(i.saiu))+'</td><td class="n">'+nb(Math.abs(s.valor))+'</td></tr>'; }).join('')+'</table></div></div></details>';
   return h+'</div>';
 }
+// 04/12: o que o iFood descontou nos repasses do período (pelos relatórios)
+const EXT_COMP=[['entradas','Pago online pelos clientes'],['comissao','Comissão'],['transacao','Taxa de transação'],['entrega','Entrega do iFood'],['anuncios','Anúncios'],['taxaServico','Taxa de serviço (fica com o iFood)'],['promocoes','Promoções pagas pelo iFood'],['outros','Outros ajustes']];
+function extCompsHtml(c){ const tot=Object.keys(c).reduce((s,k)=>s+c[k],0);
+  return '<div class="tit" style="margin-top:12px;font-size:14px">Como o iFood chegou nesse valor <span class="muted">(repasses do período)</span></div><div class="tab-wrap"><table class="tab td">'
+    +EXT_COMP.filter(x=>c[x[0]]).map(x=>'<tr><td>'+x[1]+'</td><td class="n">'+nbDif(c[x[0]])+'</td></tr>').join('')+'<tr><td><b>Repasse</b></td><td class="n"><b>'+nb(tot)+'</b></td></tr></table></div>'; }
 async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
 
