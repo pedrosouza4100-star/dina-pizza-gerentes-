@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=2"></script>
+<script src="conciliacao-extrato.js?v=3"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -178,7 +178,7 @@ async function carregar(){
   }catch(e){ document.getElementById('msgs').innerHTML='<div class="erro">Sem conexão com o servidor. Tente de novo.</div>'; prog.style.display='none'; return; }
   prog.style.display='none';
   if(!j||!j.ok){ document.getElementById('msgs').innerHTML='<div class="erro">'+esc((j&&j.erro)||'Não deu para montar a agenda.')+'</div>'; return; }
-  AG=j; DIA_SEL=''; desenhar();
+  AG=j; DIA_SEL=''; desenhar(); if(EXT.length) extArqsDesenhar();
 }
 function desenhar(){
   const j=AG, m=[];
@@ -234,16 +234,22 @@ async function extLer(files){
   EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(unicos);
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
   extArqsDesenhar();
-  const per=CNCX.periodo(EXT), loja=document.getElementById('fLoja').value;
-  if(per.de && (!AG || AG.loja!=='todas' || AG.de!==per.de || AG.ate!==per.ate || loja!=='todas')){
-    document.getElementById('fDe').value=per.de; document.getElementById('fAte').value=per.ate; document.getElementById('fLoja').value='todas'; carregar();
-  } else if(AG) desenhar();
+  if(AG) desenhar();
+}
+// 03/12: a tela só SUGERE o período dos extratos (antes trocava sozinha e, misturando meses, ia para o mais antigo)
+function extUsarPeriodo(de,ate){ document.getElementById('fDe').value=de; document.getElementById('fAte').value=ate; document.getElementById('fLoja').value='todas'; carregar(); }
+function extSugestaoHtml(){
+  const per=CNCX.periodo(EXT); if(!per.de) return '';
+  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, loja=document.getElementById('fLoja').value;
+  if(per.de===de && per.ate===ate && loja==='todas') return '';
+  const br=d=>d.slice(8)+'/'+d.slice(5,7);
+  return '<div class="aviso" style="margin-top:10px">Os extratos vão de '+br(per.de)+' a '+br(per.ate)+'. A agenda está em '+(de?br(de):'?')+' a '+(ate?br(ate):'?')+(loja==='todas'?'':' ('+esc(loja)+')')+'. <button class="btn sec peq" onclick="extUsarPeriodo(\''+per.de+'\',\''+per.ate+'\')">Usar o período dos extratos</button></div>';
 }
 function extTirar(i){ EXT.splice(i,1); extArqsDesenhar(); if(AG) desenhar(); }
 function extArqsDesenhar(){
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
   const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
-  box.innerHTML=r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>':'';
+  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'+extSugestaoHtml():'');
 }
 const EXT_SIT={caiu:['vd','caiu'],diferenca:['vm','diferença'],pendente:['am','pendente'],sem_previsao:['az','sem previsão'],aguardando:['cz','ainda não chegou no extrato'],sem_extrato:['cz','sem extrato']};
 function extTag(s){ const x=EXT_SIT[s]||['cz',s]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; }
@@ -257,11 +263,11 @@ function extConferenciaHtml(){
     +'<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada; no iFood com relatório, o que o próprio iFood diz que vai pagar. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
   if(!c.grupos.length) h+='<p class="muted" style="margin-top:8px">Nada para conferir nesse período.</p>';
   c.grupos.forEach(g=>{
-    h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+'</div></div>'
+    h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+(g.naEntrega?' · pago na entrega, direto na loja: '+rs(g.naEntrega):'')+'</div></div>'
       +'<div class="gd">'+extDif(g.dif)+'<br>'+extTag(g.sit)+'</div></summary><div class="corpo">'+(g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')
       +'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n'+(g.acumulado?' w':'')+'">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
       +g.dias.map(d=>'<tr class="s-'+d.sit+'"><td>'+d.dia.slice(8)+'/'+d.dia.slice(5,7)+'<br>'+extTag(d.sit)+'</td><td class="n">'+nb(d.esperado)+'</td><td class="n">'+nb(d.caiu)+'</td><td class="n'+(g.acumulado?' w':'')+'">'+nbDif(d.dif)+'</td>'+(g.acumulado?'<td class="n">'+nbDif(d.acumulado)+'</td>':'')+'</tr>').join('')
-      +'</table></div>'+(g.comps?extCompsHtml(g.comps):'')+'</div></details>';
+      +'</table></div>'+(g.comps?extCompsHtml(g.comps,g.naEntrega):'')+'</div></details>';
   });
   if(c.outros.length) h+='<details class="grp"><summary><div><div class="gn">Entradas que não sei o que são</div><div class="gv">Me avise o que é cada uma para eu ensinar a ferramenta</div></div><div class="gd">'+rs(c.outros.reduce((s,o)=>s+o.valor,0))+'</div></summary><div class="corpo"><div class="tab-wrap"><table class="tab"><tr><th>Banco</th><th>Como aparece</th><th class="n">Vezes</th><th class="n">Valor</th></tr>'
     +c.outros.map(o=>'<tr><td>'+esc(o.banco)+'</td><td>'+esc(o.texto)+'</td><td class="n">'+o.qtd+'</td><td class="n">'+rs(o.valor)+'</td></tr>').join('')+'</table></div></div></details>';
@@ -271,9 +277,10 @@ function extConferenciaHtml(){
 }
 // 04/12: o que o iFood descontou nos repasses do período (pelos relatórios)
 const EXT_COMP=[['entradas','Pago online pelos clientes'],['comissao','Comissão'],['transacao','Taxa de transação'],['entrega','Entrega do iFood'],['anuncios','Anúncios'],['taxaServico','Taxa de serviço (fica com o iFood)'],['promocoes','Promoções pagas pelo iFood'],['outros','Outros ajustes']];
-function extCompsHtml(c){ const tot=Object.keys(c).reduce((s,k)=>s+c[k],0);
+function extCompsHtml(c,naEnt){ const tot=Object.keys(c).reduce((s,k)=>s+c[k],0);
   return '<div class="tit" style="margin-top:12px;font-size:14px">Como o iFood chegou nesse valor <span class="muted">(repasses do período)</span></div><div class="tab-wrap"><table class="tab td">'
-    +EXT_COMP.filter(x=>c[x[0]]).map(x=>'<tr><td>'+x[1]+'</td><td class="n">'+nbDif(c[x[0]])+'</td></tr>').join('')+'<tr><td><b>Repasse</b></td><td class="n"><b>'+nb(tot)+'</b></td></tr></table></div>'; }
+    +EXT_COMP.filter(x=>c[x[0]]).map(x=>'<tr><td>'+x[1]+'</td><td class="n">'+nbDif(c[x[0]])+'</td></tr>').join('')+'<tr><td><b>Repasse</b></td><td class="n"><b>'+nb(tot)+'</b></td></tr>'
+    +(naEnt?'<tr><td>Pago na entrega, direto na loja <span class="muted">(dinheiro ou máquina da loja; não passa pelo banco do iFood)</span></td><td class="n">'+nb(naEnt)+'</td></tr><tr><td><b>Total recebido do iFood (repasse + na loja)</b></td><td class="n"><b>'+nb(tot+naEnt)+'</b></td></tr>':'')+'</table></div>'; }
 async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
 

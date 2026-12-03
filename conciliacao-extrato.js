@@ -126,10 +126,12 @@
       const p = String(l[c('loja_id_curto')] === '' ? '' : l[c('loja_id_curto')]).replace(/\.0+$/, '');
       if (p) perfil = perfil || p;
       if (c('competencia') >= 0 && l[c('competencia')]) comp = comp || String(l[c('competencia')]);
-      if (String(l[c('impacto_no_repasse')]).toUpperCase() !== 'SIM') continue;
+      const imp = String(l[c('impacto_no_repasse')]).toUpperCase();
       const d = diaIfood(l[c('data_repasse_esperada')]); if (!d) continue;
+      // 03/12: pago na entrega (dinheiro ou máquina da loja) = entrada com impacto NÃO: vai direto para a loja, não entra no repasse
+      if (imp !== 'SIM') { if (String(l[c('tipo_lancamento')]) === 'Entrada Financeira') { const r0 = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {}, naEntrega: 0 }); r0.naEntrega = n2((r0.naEntrega || 0) + numero(l[c('valor')])); } continue; }
       const v = numero(l[c('valor')]), k = compIfood(String(l[c('tipo_lancamento')]), String(l[c('descricao_lancamento')]));
-      const r = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {} });
+      const r = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {}, naEntrega: 0 });
       r.valor = n2(r.valor + v); r.comps[k] = n2((r.comps[k] || 0) + v); n++;
     }
     if (!perfil) return { ok: false, arquivo: nomeArquivo || '', erro: 'não achei o número do perfil do iFood nesse relatório.' };
@@ -207,14 +209,14 @@
         ordem.push(id);
         grupos[id] = { id: id, nome: 'iFood · ' + ct.nome + ' · ' + lojas.join(', '), banco: ct.banco, tolPct: 1, acumulado: false, estimado: false, relatorio: true,
           nota: faltam.length ? 'Falta o relatório do iFood destes perfis: ' + faltam.join(', ') + '. Sem ele, o "tinha que cair" fica menor.' : '',
-          dias: {}, fimExtrato: '', comps: {}, conta: k };
+          dias: {}, fimExtrato: '', comps: {}, naEntrega: 0, conta: k };
       });
       Object.keys(rels).forEach(function (r) {
         const a = rels[r], g = grupos['ifc_' + a.conta]; if (!g) return;
         Object.keys(a.repasses).forEach(function (d) {
           if (d < de || d > ate) return;
           const x = a.repasses[d], dd = g.dias[d] || (g.dias[d] = { dia: d, esperado: 0, caiu: 0, qtdCaiu: 0 });
-          dd.esperado = n2(dd.esperado + x.valor);
+          dd.esperado = n2(dd.esperado + x.valor); dd.naEntrega = n2((dd.naEntrega || 0) + (x.naEntrega || 0)); g.naEntrega = n2(g.naEntrega + (x.naEntrega || 0));
           Object.keys(x.comps).forEach(function (k) { g.comps[k] = n2((g.comps[k] || 0) + x.comps[k]); });
         });
       });
@@ -267,7 +269,7 @@
       const difTot = n2(totC - totE), tolTot = Math.max(5, Math.abs(totE) * g.tolPct / 100);
       const sitTot = !g.fimExtrato ? 'sem_extrato' : (!totE && !totC) ? 'aguardando' : Math.abs(difTot) <= tolTot ? 'caiu' : 'diferenca';
       saida.push({ id: g.id, nome: g.nome, banco: g.banco, estimado: g.estimado, acumulado: g.acumulado, nota: g.nota, fimExtrato: g.fimExtrato,
-        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias, relatorio: !!g.relatorio, comps: g.comps || null });
+        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias, relatorio: !!g.relatorio, comps: g.comps || null, naEntrega: g.naEntrega || 0 });
     });
     // entradas que não são venda nem entre empresas (para alguém olhar), juntas pelo texto sem números
     const outros = {}, internas = {}, saidas = {};
