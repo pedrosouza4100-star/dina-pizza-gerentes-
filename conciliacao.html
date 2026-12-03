@@ -228,8 +228,10 @@ async function extLer(files){
   box.innerHTML='<p class="muted" style="margin-top:10px">Lendo…</p>';
   const lidos=[]; for(const f of Array.from(files)){ try{ lidos.push(await extArquivo(f)); }catch(e){ lidos.push({ok:false,arquivo:f.name,erro:'Não consegui ler.'}); } }
   // junta com os que já estavam (mesmo arquivo = troca; mesmo perfil e mês do iFood = troca)
-  const nomes=lidos.map(a=>a.arquivo), chIf=lidos.filter(a=>a.ok&&a.tipo==='ifood').map(a=>a.perfil+'|'+a.competencia);
-  EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(lidos);
+  // 03/12: o mesmo relatório do iFood (mesmo perfil e mês) escolhido mais de uma vez na mesma seleção fica uma vez só
+  const vistos={}, unicos=[]; for(let i=lidos.length-1;i>=0;i--){ const a=lidos[i], k=a.ok&&a.tipo==='ifood'?'if|'+a.perfil+'|'+a.competencia:'arq|'+a.arquivo; if(vistos[k]) continue; vistos[k]=1; unicos.unshift(a); }
+  const nomes=unicos.map(a=>a.arquivo), chIf=unicos.filter(a=>a.ok&&a.tipo==='ifood').map(a=>a.perfil+'|'+a.competencia);
+  EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(unicos);
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
   extArqsDesenhar();
   const per=CNCX.periodo(EXT), loja=document.getElementById('fLoja').value;
