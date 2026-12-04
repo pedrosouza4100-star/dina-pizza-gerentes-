@@ -4632,7 +4632,7 @@ function hfRenderCompra(){
   const poe=h=>{ if(_antes) _antes.insertAdjacentHTML('beforebegin',h); else box.insertAdjacentHTML('beforeend',h); };
   // 24/11/2026 (Campo Largo 23/11 parou só com a foto da compra): "🚫 Não teve compra hoje" libera o envio e avisa o Sidinei
   if(rc.includes('hfSemCompra')&&!HFC_DIA_PEND&&!HFC_MANUAL) poe('<div style="margin-top:10px"><a href="#" onclick="document.getElementById(\'hfSemForm\').style.display=\'block\';return false" style="color:var(--muted);font-size:.85rem;font-weight:700">🚫 Não teve compra hoje</a><div id="hfSemForm" style="display:none;margin-top:6px"><select id="hfSemTipo" class="hf-txt" style="min-height:0"><option value="">Por que não teve compra?</option><option value="fornecedor">O fornecedor não entregou</option><option value="nao_precisou">Não precisou comprar</option><option value="outro">Outro motivo</option></select><textarea class="hf-txt" id="hfSemMotivo" maxlength="300" placeholder="Explique (obrigatório em Outro motivo)" style="min-height:48px;margin-top:6px"></textarea><button type="button" class="hf-mg" onclick="hfSemCompra()">Confirmar — avisar o Sidinei</button><div id="hfSemMsg" class="alp-info"></div></div></div>');
-  if(HFC_MANUAL){ box.insertAdjacentHTML('afterbegin','<div class="hf-aviso" style="border-color:var(--gold);margin-bottom:6px">✍️ <b>Registrando digitando</b>: diga o que chegou e a quantidade de cada item e o <b>total da nota</b>. Preço por item só se tiver; foto só se conseguir. O Sidinei confere. <a href="#" onclick="HFC_MANUAL=false;hfRenderCompra();return false" style="color:var(--gold)">voltar para a foto</a></div>'); return; }
+  if(HFC_MANUAL){ box.insertAdjacentHTML('afterbegin','<div class="hf-aviso" style="border-color:var(--gold);margin-bottom:6px">✍️ <b>Registrando digitando</b>: diga o que chegou e a quantidade de cada item e o <b>total da nota</b>. Preço por item só se tiver; foto só se conseguir. O Sidinei confere. <a href="#" onclick="HFC_MANUAL=false;hfcRerender();return false" style="color:var(--gold)">voltar para a foto</a></div>'); return; }
   // 19/11/2026 (pedido do Robson): a foto ou a leitura da nota não funcionou → digita na hora (nada fica para o dia seguinte)
   if(rc.includes('hfManual')) poe('<div style="margin-top:10px"><a href="#" onclick="hfcManual();return false" style="color:var(--gold);font-size:.85rem;font-weight:700">✍️ A foto ou a leitura da nota não funcionou? Registrar digitando</a></div>');
 }
@@ -4673,7 +4673,25 @@ function hfRenderNotas(box,c){
 }
 // Compra pendente (19/11/2026): hoje não deu → amanhã registra a compra de ontem (diaPend) ou fecha sem registro
 let HFC_DIA_PEND='', HFC_MANUAL=false;
-function hfcManual(){ HFC_MANUAL=true; if(typeof logProva==='function') logProva('HF_COMPRA_DIGITADA','a foto/leitura da nota não funcionou'); hfRenderCompra(); document.getElementById('hfCompraBox').scrollIntoView({behavior:'smooth',block:'start'}); }
+function hfcManual(motivo){ HFC_MANUAL=true; if(typeof logProva==='function') logProva('HF_COMPRA_DIGITADA',motivo||'a foto/leitura da nota não funcionou'); hfcRerender(); document.getElementById('hfCompraBox').scrollIntoView({behavior:'smooth',block:'start'}); }
+// 04/12/2026 (São José 03/12: 4 cliques em "Registrar digitando" apagavam tudo e o botão da foto voltava a pedir a foto):
+// trocar de modo não apaga o que já foi preenchido nem o "✓ Foto tirada"
+function hfcGuardar(){ const box=document.getElementById('hfCompraBox'); if(!box) return null; const k={itens:{},campos:{}};
+  box.querySelectorAll('[data-hfci]').forEach(el=>{ const o={}; el.querySelectorAll('[data-k]').forEach(f=>{ if('value' in f&&f.tagName!=='DIV') o[f.dataset.k]=f.value; }); k.itens[el.dataset.hfci]=o; });
+  ['hfcTotal','hfcOnde','hfcObs'].forEach(id=>{ const e=document.getElementById(id); if(e) k.campos[id]=e.value; }); return k; }
+function hfcRestaurar(k){ if(!k) return; const box=document.getElementById('hfCompraBox'); if(!box) return;
+  box.querySelectorAll('[data-hfci]').forEach(el=>{ const o=k.itens[el.dataset.hfci]; if(!o) return; el.querySelectorAll('[data-k]').forEach(f=>{ if(o[f.dataset.k]!==undefined&&o[f.dataset.k]!=='') f.value=o[f.dataset.k]; }); });
+  Object.keys(k.campos).forEach(id=>{ const e=document.getElementById(id); if(e&&k.campos[id]) e.value=k.campos[id]; });
+  const nb=document.getElementById('hfcNotaBtn'); if(nb&&HFC_NOTA) nb.textContent='✓ Foto da nota tirada — tirar outra';
+  const fb=document.getElementById('hfcFotoBtn'); if(fb&&HFC_FOTO) fb.textContent='✓ Foto '+(HF&&HF.compra&&HF.compra.unidades&&(_chkRecursos||[]).includes('hfLerNota')?'das mercadorias ':'')+'tirada — tirar outra';
+  if(typeof hfcConta==='function') hfcConta(); }
+function hfcRerender(){ const k=hfcGuardar(); hfRenderCompra(); hfcRestaurar(k); }
+// salvar recusado: mostra o motivo, rola até o campo, pisca e anota na linha do tempo (04/12/2026)
+function hfcRecusa(texto, el){ const msg=document.getElementById('hfcMsg'); if(msg) msg.innerHTML='<span style="color:var(--danger)">'+texto+'</span>';
+  if(typeof logProva==='function') logProva('HF_COMPRA_RECUSADA',String(texto).replace(/<[^>]+>/g,''));
+  const alvo=el||msg; if(!alvo) return; const hdr=document.querySelector('header'), topo=(hdr?hdr.getBoundingClientRect().height:0)+14;
+  window.scrollTo({top:Math.max(0,alvo.getBoundingClientRect().top+window.scrollY-topo-40),behavior:'smooth'});
+  alvo.classList.remove('falta-pisca'); void alvo.offsetWidth; alvo.classList.add('falta-pisca'); }
 async function hfSemCompra(){
   const tp=document.getElementById('hfSemTipo').value, m=document.getElementById('hfSemMotivo').value.trim(), msg=document.getElementById('hfSemMsg');
   if(!tp){ msg.innerHTML='<span style="color:var(--danger)">Escolha o motivo.</span>'; return; }
@@ -4752,7 +4770,7 @@ function hfcConta(){
   if(HFC_MANUAL){ el.innerHTML='✍️ Digitando: a soma dos itens não precisa bater com a nota.'; return; }
   el.innerHTML='Soma dos itens: <b>R$ '+hfR(soma)+'</b>'+(tn>0?(Math.abs(tn-soma)>Math.max(1,tn*0.02)?' — <span style="color:var(--danger)">não bate com a nota</span>':' — <span style="color:var(--d-t-ok,#22c55e)">confere ✓</span>'):'');
 }
-function hfcFoto(){ const ler=HF&&HF.compra&&HF.compra.unidades&&(_chkRecursos||[]).includes('hfLerNota'); chkAbrirCamera('hfcompra', f=>{ HFC_FOTO=f; document.getElementById('hfcFotoBtn').textContent='✓ Foto '+(ler?'das mercadorias ':'')+'tirada — tirar outra'; }, {msg:ler?'🥬 Fotografe as <b>mercadorias</b> que chegaram (para o Sidinei ver a qualidade).':'🧾 Fotografe a <b>compra feita</b> (as mercadorias e o cupom).'}); }
+function hfcFoto(){ const ler=HF&&HF.compra&&HF.compra.unidades&&(_chkRecursos||[]).includes('hfLerNota'); chkAbrirCamera('hfcompra', f=>{ HFC_FOTO=f; logProva('HF_FOTO_MERCADORIAS','tirada'+(HFC_MANUAL?' (digitando)':'')); document.getElementById('hfcFotoBtn').textContent='✓ Foto '+(ler?'das mercadorias ':'')+'tirada — tirar outra'; }, {msg:ler?'🥬 Fotografe as <b>mercadorias</b> que chegaram (para o Sidinei ver a qualidade).':'🧾 Fotografe a <b>compra feita</b> (as mercadorias e o cupom).'}); }
 // Foto da nota → leitura automática (14/11/2026, servidor 2026-11-14-b, recurso hfLerNota): preenche quantidade, preço e total; o gerente confere
 let HFC_NOTA=null, HFC_LIDO=null;
 function hfcFotoNota(){
@@ -4762,29 +4780,34 @@ function hfcFotoNota(){
     try{
       const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'hfLerNota',unidade:unidadeAtual,senha:MODO_TESTE?pvSenha():undefined,foto:{base64:f}})}); // no teste a leitura da nota também funciona (24/11/2026; só lê, não grava)
       const r=await resp.json();
-      if(!r||r.ok!==true){ HFC_LIDO=null; info.innerHTML='⚠️ '+escR((r&&r.erro)||'Não consegui ler a nota.')+' Preencha à mão olhando a nota.'; logProva('HF_NOTA_NAO_LIDA',(r&&r.erro)||''); return; }
+      if(!r||r.ok!==true){ HFC_LIDO=null; logProva('HF_NOTA_NAO_LIDA',(r&&r.erro)||''); return hfcNaoLeu(escR((r&&r.erro)||'Não consegui ler a nota.')); }
       HFC_LIDO={itens:r.itens||{},total:r.total||null};
       hfcLer().forEach(x=>{ const v=HFC_LIDO.itens[x.nome]; if(!v) return; const q=x.el.querySelector('[data-k="qtd"]'), p=x.el.querySelector('[data-k="preco"]');
         q.value=String(v.qtd).replace('.',','); p.value=String(v.preco).replace('.',','); q.classList.add('hf-lido'); p.classList.add('hf-lido'); });
       if(HFC_LIDO.total){ const t=document.getElementById('hfcTotal'); t.value=String(HFC_LIDO.total).replace('.',','); t.classList.add('hf-lido'); }
       hfcConta();
       const n=Object.keys(HFC_LIDO.itens).length, tot=HF.compra.itens.length;
+      if(!n&&!HFC_LIDO.total){ logProva('HF_NOTA_NAO_LIDA','li 0 itens'); return hfcNaoLeu('O sistema não reconheceu nada na foto da nota.'); }
       info.innerHTML=r.aviso?'⚠️ '+escR(r.aviso):('📄 Li <b>'+n+' de '+tot+'</b> itens'+(HFC_LIDO.total?' e o total':'')+'. Os campos em <span style="color:var(--gold,#FFD000)">amarelo</span> vieram da nota: <b>confira cada um com a nota</b>.'+(n<tot?' O que faltou, preencha à mão.':''));
       logProva('HF_NOTA_LIDA',n+' de '+tot+(HFC_LIDO.total?' · total '+HFC_LIDO.total:''));
-    }catch(e){ HFC_LIDO=null; info.innerHTML='⚠️ Sem conexão para ler a nota. Preencha à mão olhando a nota.'; }
+    }catch(e){ HFC_LIDO=null; logProva('HF_NOTA_NAO_LIDA','sem conexão'); hfcNaoLeu('Sem conexão para ler a nota.'); }
   }, {msg:'🧾 Fotografe só a <b>NOTA</b>: de perto, reta, com boa luz e todas as linhas aparecendo.'});
 }
+// 04/12/2026 (pedido do Robson): a nota não foi lida → o placar já passa para "digitando", sem o gerente procurar o link
+function hfcNaoLeu(motivo){ if(!HFC_MANUAL){ HFC_MANUAL=true; logProva('HF_COMPRA_DIGITADA','automático: '+String(motivo).replace(/<[^>]+>/g,'')); hfcRerender(); }
+  const info=document.getElementById('hfcLeitura'); if(info) info.innerHTML='<span style="color:var(--danger)">⚠️ '+motivo+'</span> <b>Digite olhando a nota:</b> o que chegou, a quantidade de cada item, o total da nota e onde comprou. Depois é só salvar.';
+  const box=document.getElementById('hfCompraBox'); if(box) box.scrollIntoView({behavior:'smooth',block:'start'}); }
 async function hfcSalvar(){
   if(HF&&HF.compra&&HF.compra.unidades) return hfcSalvarQtd();
   const comprados=[...document.querySelectorAll('#hfCompraBox input[data-hfc]')].filter(e=>e.checked).map(e=>e.dataset.hfc), onde=document.getElementById('hfcOnde').value, obs=document.getElementById('hfcObs').value.trim(), msg=document.getElementById('hfcMsg');
-  if(comprados.length&&!onde){ msg.innerHTML='<span style="color:var(--danger)">Informe onde comprou.</span>'; return; }
-  if(comprados.length&&!HFC_FOTO&&!HFC_MANUAL){ msg.innerHTML='<span style="color:var(--danger)">Tire a foto da compra.</span>'; return; }
-  if(comprados.length<HF.compra.itens.length&&obs.length<10){ msg.innerHTML='<span style="color:var(--danger)">Não comprou tudo? Explique na observação (mínimo 10 letras).</span>'; return; }
+  if(comprados.length&&!onde) return hfcRecusa('Informe onde comprou.', document.getElementById('hfcOnde'));
+  if(comprados.length&&!HFC_FOTO&&!HFC_MANUAL) return hfcRecusa('Tire a foto da compra.', document.getElementById('hfcFotoBtn'));
+  if(comprados.length<HF.compra.itens.length&&obs.length<10) return hfcRecusa('Não comprou tudo? Explique na observação (mínimo 10 letras).', document.getElementById('hfcObs'));
   msg.textContent='Enviando…';
   try{
     const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'hfCompraSalvar',diaPend:HFC_DIA_PEND||undefined,manual:HFC_MANUAL||undefined,unidade:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',comprados,onde,obs,foto:HFC_FOTO?{base64:HFC_FOTO}:null})});
     const r=await resp.json();
-    if(!r||r.ok!==true){ msg.innerHTML='<span style="color:var(--danger)">⚠ '+escR((r&&r.erro)||'Não salvou')+'</span>'; return; }
+    if(!r||r.ok!==true) return hfcRecusa('⚠ '+escR((r&&r.erro)||'Não salvou'));
     if(HFC_DIA_PEND){ logProva('HF_COMPRA_PENDENTE_REGISTRADA',HFC_DIA_PEND); return hfPendDepoisDeSalvar(); }
     HFC_MANUAL=false; HF.compra.feita=true; HF.compra.hora=r.hora||new Date().toTimeString().slice(0,5); logProva('HF_COMPRA',comprados.join(', ')+' · '+onde);
     hfRenderCompra(); verificarBotaoRegistrar();
@@ -4792,22 +4815,22 @@ async function hfcSalvar(){
 }
 async function hfcSalvarQtd(){
   const l=hfcLer(), msg=document.getElementById('hfcMsg'), onde=document.getElementById('hfcOnde').value, obs=document.getElementById('hfcObs').value.trim(), tn=hfNumL(document.getElementById('hfcTotal').value);
-  const semEsc=l.filter(x=>!x.chegou).map(x=>x.nome); if(semEsc.length){ msg.innerHTML='<span style="color:var(--danger)">Diga o que aconteceu com: '+escR(semEsc.join(', '))+'.</span>'; return; }
+  const semEsc=l.filter(x=>!x.chegou).map(x=>x.nome); if(semEsc.length) return hfcRecusa('Diga o que aconteceu com: '+escR(semEsc.join(', '))+'.', l.find(x=>!x.chegou).el);
   const comp=l.filter(x=>x.chegou!=='nao');
-  const faltaN=comp.filter(x=>!(x.qtd>0)||(!(x.preco>0)&&!HFC_MANUAL)).map(x=>x.nome); if(faltaN.length){ msg.innerHTML='<span style="color:var(--danger)">Informe '+(HFC_MANUAL?'a quantidade':'quantidade e preço')+' de: '+escR(faltaN.join(', '))+'.</span>'; return; }
-  if(comp.length&&!(tn>0)){ msg.innerHTML='<span style="color:var(--danger)">Informe o total da nota.</span>'; return; }
-  if(comp.length&&!onde){ msg.innerHTML='<span style="color:var(--danger)">Informe onde comprou.</span>'; return; }
+  const faltaL=comp.filter(x=>!(x.qtd>0)||(!(x.preco>0)&&!HFC_MANUAL)), faltaN=faltaL.map(x=>x.nome); if(faltaN.length) return hfcRecusa('Informe '+(HFC_MANUAL?'a quantidade':'quantidade e preço')+' de: '+escR(faltaN.join(', '))+'.', faltaL[0].el);
+  if(comp.length&&!(tn>0)) return hfcRecusa('Informe o total da nota.', document.getElementById('hfcTotal'));
+  if(comp.length&&!onde) return hfcRecusa('Informe onde comprou.', document.getElementById('hfcOnde'));
   const lerOn=(_chkRecursos||[]).includes('hfLerNota');
-  if(lerOn&&comp.length&&!HFC_NOTA&&!HFC_MANUAL){ msg.innerHTML='<span style="color:var(--danger)">Tire a foto da nota (passo 1).</span>'; return; }
-  if(comp.length&&!HFC_FOTO&&!HFC_MANUAL&&!(lerOn&&hfcMulti()&&HFC_NOTA_N>1)){ msg.innerHTML='<span style="color:var(--danger)">'+(lerOn?'Tire a foto das mercadorias (passo 3).':'Tire a foto da compra e da nota.')+'</span>'; return; }
-  if(l.some(x=>x.chegou!=='igual')&&obs.length<10){ msg.innerHTML='<span style="color:var(--danger)">'+(hfcMulti()&&l.some(x=>x.chegou==='nao')?'Algum item não está nesta nota? Escreva na observação se vai comprar em outro lugar ou por que não comprou (mínimo 10 letras).':'Algo não veio, veio a menos ou ruim? Explique na observação (mínimo 10 letras).')+'</span>'; return; }
-  if(hfcMulti()&&!comp.length){ msg.innerHTML='<span style="color:var(--danger)">Esta nota não tem nenhum item. Marque o que veio nela.</span>'; return; }
+  if(lerOn&&comp.length&&!HFC_NOTA&&!HFC_MANUAL) return hfcRecusa('Tire a foto da nota (passo 1).', document.getElementById('hfcNotaBtn'));
+  if(comp.length&&!HFC_FOTO&&!HFC_MANUAL&&!(lerOn&&hfcMulti()&&HFC_NOTA_N>1)) return hfcRecusa(lerOn?'Tire a foto das mercadorias (passo 3).':'Tire a foto da compra e da nota.', document.getElementById('hfcFotoBtn'));
+  if(l.some(x=>x.chegou!=='igual')&&obs.length<10) return hfcRecusa(hfcMulti()&&l.some(x=>x.chegou==='nao')?'Algum item não está nesta nota? Escreva na observação se vai comprar em outro lugar ou por que não comprou (mínimo 10 letras).':'Algo não veio, veio a menos ou ruim? Explique na observação (mínimo 10 letras).', document.getElementById('hfcObs'));
+  if(hfcMulti()&&!comp.length) return hfcRecusa('Esta nota não tem nenhum item. Marque o que veio nela.', l[0]&&l[0].el);
   msg.textContent='Enviando…';
   try{
     const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'hfCompraSalvar',diaPend:HFC_DIA_PEND||undefined,manual:HFC_MANUAL||undefined,unidade:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',detalhe:l.map(x=>{ const v=HFC_LIDO&&HFC_LIDO.itens[x.nome]; return {nome:x.nome,chegou:x.chegou,qtd:x.qtd,preco:x.preco,un:x.un,lidoQtd:v?v.qtd:null,lidoPreco:v?v.preco:null}; }),totalNota:tn,totalLido:HFC_LIDO&&HFC_LIDO.total||null,onde,obs,nota:hfcMulti()?HFC_NOTA_N:undefined,
       foto:lerOn?(HFC_NOTA?{base64:HFC_NOTA}:null):(HFC_FOTO?{base64:HFC_FOTO}:null),fotoMerc:lerOn&&HFC_FOTO?{base64:HFC_FOTO}:null})});
     const r=await resp.json();
-    if(!r||r.ok!==true){ msg.innerHTML='<span style="color:var(--danger)">⚠ '+escR((r&&r.erro)||'Não salvou')+'</span>'; return; }
+    if(!r||r.ok!==true) return hfcRecusa('⚠ '+escR((r&&r.erro)||'Não salvou'));
     if(HFC_DIA_PEND){ logProva('HF_COMPRA_PENDENTE_REGISTRADA',HFC_DIA_PEND); return hfPendDepoisDeSalvar(); }
     HFC_MANUAL=false; HF.compra.feita=true; HF.compra.hora=r.hora||new Date().toTimeString().slice(0,5); HF.compra.alertas=r.alertas||[]; HF.compra.total=r.total;
     if(Array.isArray(r.notas)){ HF.compra.notas=r.notas; HF.compra.falta=r.falta||[]; HF.compra.jaComprado=r.jaComprado||{}; }
