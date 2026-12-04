@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=5"></script>
+<script src="conciliacao-extrato.js?v=6"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -71,6 +71,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .ifp-nums .r{font-size:.78rem;color:var(--muted)}
 .ifp-nums .v{font-size:1.25rem;font-weight:800;white-space:nowrap}
 .ifp-nums .s{font-size:.78rem;color:var(--muted)}
+.ifp-nums .sq{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
+.ifp-sep{grid-template-columns:repeat(auto-fit,minmax(13em,1fr))}
 .ifp-barra{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface);border:1px solid var(--border)}
 .ifp-barra i{display:block;height:100%}
 .ifp-sobra{display:flex;align-items:center;gap:6px;min-width:120px}
@@ -150,6 +152,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
   #ifp .ifp-sobra{min-width:0}
   #ifp .rk tr{break-inside:avoid}
   #ifp .ifp-nums{grid-template-columns:repeat(3,1fr)}
+  #ifp .ifp-sep{grid-template-columns:repeat(4,1fr)}
   .noimp{display:none!important}
   .soimp{display:flex!important;align-items:center;gap:10px;margin-bottom:10px}
   .soimp img{height:42px}
@@ -594,6 +597,16 @@ function ifpDesenhar(){
     +'<div><div class="r">Promoções pagas pelo iFood</div><div class="v">'+rs(T.ifood)+'</div><div class="s">parte do iFood no investimento: '+T.parteIfood+'%</div></div>'
     +'<div><div class="r">Exclusividade (1 ponto de comissão)</div><div class="v">'+rs(T.exclusividade)+'</div><div class="s">perfis com 11% (contrato: 12% sem exclusividade)</div></div>'
     +'<div><div class="r">Sobra de cada R$ 100 vendidos</div><div class="v">R$ '+nb(T.sobra)+'</div><div class="s">depois do CMV e do custo do iFood, antes de mão de obra e custos fixos</div></div></div>';
+  // custo separado (04/12, Robson): taxas do iFood, cupons pagos pela Dina, anúncios e o que o iFood devolveu
+  const pS=v=>ifpPc(v), tC=Math.max(1,T.taxas+T.promoLoja+T.anuncios);
+  h+='<div class="tit" style="margin-top:16px;font-size:15px">De onde vem o custo do iFood</div><p class="muted" style="margin:0 0 6px">O custo efetivo de '+ifpPc(T.custoPct)+' ('+rs(T.custo)+') separado em partes. Taxas + cupons + anúncios − o que o iFood devolveu = custo total.</p>'
+    +'<div class="ifp-nums ifp-sep">'
+    +'<div><div class="r"><i class="sq" style="background:var(--danger)"></i>Taxas do iFood</div><div class="v">'+rs(T.taxas)+'</div><div class="s">'+pS(T.taxasPct)+' das vendas · comissão, taxa de transação, entrega e taxa de serviço</div></div>'
+    +'<div><div class="r"><i class="sq" style="background:var(--yellow)"></i>Cupons pagos pela Dina</div><div class="v">'+rs(T.promoLoja)+'</div><div class="s">'+pS(T.promoLojaPct)+' das vendas · promoções custeadas pela loja</div></div>'
+    +'<div><div class="r"><i class="sq" style="background:var(--d-blue,#60a5fa)"></i>Anúncios</div><div class="v">'+rs(T.anuncios)+'</div><div class="s">'+pS(T.anunciosPct)+' das vendas</div></div>'
+    +'<div><div class="r"><i class="sq" style="background:var(--green)"></i>O iFood devolveu</div><div class="v">− '+rs(T.devolvido)+'</div><div class="s">'+pS(T.devolvidoPct)+' das vendas · cupons e incentivos pagos pelo iFood '+rs(T.ifood)+(T.ajustes?' · ressarcimentos e ajustes '+(T.ajustes<0?'− ':'')+rs(Math.abs(T.ajustes)):'')+'</div></div></div>'
+    +'<div class="ifp-barra"><i style="width:'+(T.taxas/tC*100)+'%;background:var(--danger)"></i><i style="width:'+(T.promoLoja/tC*100)+'%;background:var(--yellow)"></i><i style="width:'+(T.anuncios/tC*100)+'%;background:var(--d-blue,#60a5fa)"></i></div>'
+    +'<div class="ifp-leg"><span>Taxas '+Math.round(T.taxas/tC*100)+'%</span><span>Cupons '+Math.round(T.promoLoja/tC*100)+'%</span><span>Anúncios '+Math.round(T.anuncios/tC*100)+'% do que sai, antes da devolução do iFood</span></div>';
   // Dina × iFood
   const tI=Math.max(1,T.invest+T.ifood);
   h+='<div class="tit" style="margin-top:16px;font-size:15px">Quanto a Dina investe × quanto o iFood investe</div>'
@@ -602,10 +615,10 @@ function ifpDesenhar(){
   // ranking
   h+='<div class="tit" style="margin-top:16px;font-size:15px">Ranking das lojas</div><p class="muted" style="margin:0 0 6px">Ordem pela sobra de cada R$ 100 vendidos no iFood (CMV '+ifpPc(P.cmv)+'). Recomendação dos anúncios pelo ROAS do iFood × o ponto de empate do perfil.</p>'
     +'<div class="rkc">'+P.ranking.map(L=>'<div><div class="l1"><span>'+L.posicao+'º '+esc(L.loja)+'</span><span style="white-space:nowrap'+(L.sobra<0?';color:var(--danger)':'')+'">R$ '+nb(L.sobra)+' por R$ 100</span></div>'
-      +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
+      +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Taxas '+ifpPc(L.taxasPct)+' · cupons '+ifpPc(L.promoLojaPct)+' · anúncios '+ifpPc(L.anunciosPct)+' · iFood devolveu − '+ifpPc(L.devolvidoPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
       +'<div class="l3">'+esc(ifpMotivo(L))+'</div></div>').join('')+'</div>'
     +'<div class="tab-wrap rk-wrap"><table class="tab rk"><tr><th>#</th><th>Loja</th><th class="n">Vendas</th><th class="n">Custo efetivo</th><th>Investimento</th><th>Sobra por R$ 100</th><th>Anúncios</th></tr>'
-    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'</td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</td>'
+    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'<div class="muted" style="font-size:.74rem;white-space:nowrap">taxas '+ifpPc(L.taxasPct)+' · cupons '+ifpPc(L.promoLojaPct)+'<br>anúncios '+ifpPc(L.anunciosPct)+' · − '+ifpPc(L.devolvidoPct)+'</div></td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</td>'
       +'<td><div class="ifp-sobra"><i class="'+(L.sobra<0?'neg':'')+'" style="width:'+Math.round(Math.abs(L.sobra)/maxS*90)+'px"></i><span style="white-space:nowrap">R$ '+nb(L.sobra)+'</span></div></td>'
       +'<td style="white-space:nowrap">'+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'<span class="muted">sem anúncio</span>')+'</td></tr>').join('')+'</table></div>'
     +'<div class="ifp-leg"><span>Investimento: '+cor('verde')+' '+cor('amarelo')+' '+cor('vermelho')+' '+cor('acima')+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';

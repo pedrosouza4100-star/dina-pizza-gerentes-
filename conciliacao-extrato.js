@@ -191,10 +191,12 @@
     });
     const lojas = {}, linhasAds = [];
     Object.keys(porPerfil).forEach(function (p) {
-      const r = porPerfil[p].resumo, lj = porPerfil[p].loja || ('perfil ' + p), L = lojas[lj] || (lojas[lj] = { loja: lj, vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, perfis: [], ads: [] });
+      const r = porPerfil[p].resumo, lj = porPerfil[p].loja || ('perfil ' + p), L = lojas[lj] || (lojas[lj] = { loja: lj, vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, taxas: 0, ajustes: 0, devolvido: 0, perfis: [], ads: [] });
       const custo = n2(-(r.repasse - r.entradas) + r.promoLoja); // tudo o que sai do repasse (menos o que o iFood devolve) + promoção paga pela loja
       L.vendas = n2(L.vendas + r.vendas); L.custo = n2(L.custo + custo); L.anuncios = n2(L.anuncios - r.anuncios); L.promoLoja = n2(L.promoLoja + r.promoLoja);
       L.invest = n2(L.anuncios + L.promoLoja); L.ifood = n2(L.ifood + r.promocoes); L.perfis.push(p);
+      // 04/12 (Robson): custo separado = taxas do iFood + cupons pagos pela Dina + anúncios − o que o iFood devolveu (incentivos/promoções do iFood + ressarcimentos e ajustes)
+      L.taxas = n2(L.taxas - r.comissao - r.transacao - r.entrega - r.taxaServico); L.ajustes = n2(L.ajustes + r.outros); L.devolvido = n2(L.ifood + L.ajustes);
     });
     ads.forEach(function (x) {
       const pf = perfis[x.perfil] || {}, taxa = (pf.taxa || 13.6) / 100, be = Math.round(1 / Math.max(0.05, 1 - cmv - taxa) * 10) / 10;
@@ -203,12 +205,12 @@
         roas: x.a.roas, custoPedido: x.a.custoPedido, equilibrio: be, cor: cor, taxa: pf.taxa || 13.6 };
       linhasAds.push(ln); if (ln.loja && lojas[ln.loja]) lojas[ln.loja].ads.push(ln);
     });
-    const tot = { vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, exclusividade: 0 };
+    const tot = { vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, taxas: 0, ajustes: 0, devolvido: 0, exclusividade: 0 };
     Object.keys(porPerfil).forEach(function (p) { const r = porPerfil[p].resumo; if (r.pctComissao['11']) tot.exclusividade = n2(tot.exclusividade + r.vendas * 0.01); });
     const ranking = Object.keys(lojas).map(function (k) {
       const L = lojas[k], pc = function (v) { return L.vendas ? Math.round(v / L.vendas * 1000) / 10 : 0; };
-      ['vendas', 'custo', 'invest', 'anuncios', 'promoLoja', 'ifood'].forEach(function (f) { tot[f] = n2(tot[f] + L[f]); });
-      L.custoPct = pc(L.custo); L.investPct = pc(L.invest); L.anunciosPct = pc(L.anuncios); L.promoLojaPct = pc(L.promoLoja);
+      ['vendas', 'custo', 'invest', 'anuncios', 'promoLoja', 'ifood', 'taxas', 'ajustes', 'devolvido'].forEach(function (f) { tot[f] = n2(tot[f] + L[f]); });
+      L.taxasPct = pc(L.taxas); L.devolvidoPct = pc(L.devolvido); L.custoPct = pc(L.custo); L.investPct = pc(L.invest); L.anunciosPct = pc(L.anuncios); L.promoLojaPct = pc(L.promoLoja);
       L.sobra = Math.round((100 - cmv * 100 - L.custoPct) * 10) / 10; L.corInvest = corInvest(L.investPct);
       L.parteIfood = (L.ifood + L.invest) ? Math.round(L.ifood / (L.ifood + L.invest) * 100) : 0;
       const piorAds = L.ads.reduce(function (w, x) { return !w || ['verde', 'amarelo', 'vermelho'].indexOf(x.cor) > ['verde', 'amarelo', 'vermelho'].indexOf(w.cor) ? x : w; }, null);
@@ -217,6 +219,7 @@
     }).sort(function (a, b) { return b.sobra - a.sobra; });
     ranking.forEach(function (L, i) { L.posicao = i + 1; });
     const pt = function (v) { return tot.vendas ? Math.round(v / tot.vendas * 1000) / 10 : 0; };
+    tot.taxasPct = pt(tot.taxas); tot.anunciosPct = pt(tot.anuncios); tot.promoLojaPct = pt(tot.promoLoja); tot.devolvidoPct = pt(tot.devolvido);
     tot.custoPct = pt(tot.custo); tot.investPct = pt(tot.invest); tot.corInvest = corInvest(tot.investPct); tot.sobra = Math.round((100 - cmv * 100 - tot.custoPct) * 10) / 10;
     tot.parteIfood = (tot.ifood + tot.invest) ? Math.round(tot.ifood / (tot.ifood + tot.invest) * 100) : 0;
     const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p] && !(lojasFiltro && lojasFiltro.length && lojasFiltro.indexOf(perfis[p].loja) < 0); }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
