@@ -259,13 +259,14 @@ async function conferirLocal(){
   if(INFO&&INFO.geo===false) return true; // loja sem localização cadastrada
   geoMostrar('CONFERINDO SUA LOCALIZAÇÃO','Confirmando que você está em <b>'+esc(LOJA)+'</b>...',false);
   const pos=await pegarPosicao();
-  if(pos.erro==='negado'){ geoMostrar('PERMITA A LOCALIZAÇÃO','O checklist só abre dentro da loja.<br><br>'+textoPermissao(),true); return false; }
-  if(pos.erro){ geoMostrar('NÃO CONSEGUI SUA LOCALIZAÇÃO','Ligue a <b>localização (GPS)</b> do celular e toque em “Conferir de novo”.',true); return false; }
+  if(pos.erro==='negado'){ nutRecusaLog('Localização bloqueada no celular (permissão negada).'); geoMostrar('PERMITA A LOCALIZAÇÃO','O checklist só abre dentro da loja.<br><br>'+textoPermissao(),true); return false; }
+  if(pos.erro){ nutRecusaLog('Não conseguiu pegar a localização (GPS).'); geoMostrar('NÃO CONSEGUI SUA LOCALIZAÇÃO','Ligue a <b>localização (GPS)</b> do celular e toque em “Conferir de novo”.',true); return false; }
   POS=pos;
   let r=null;
   try{ r=await jsonp({action:'geoConferir',unidade:LOJA,lat:pos.lat,lng:pos.lng,acc:pos.acc,papel:'agenda_nutri',aparelho:''},15000); }catch(e){ geoEsconder(); return true; }
   if(!r||!r.ok||r.dentro){ geoEsconder(); return true; }
   const km=r.distancia>=1000?(r.distancia/1000).toFixed(1).replace('.',',')+' km':r.distancia+' m';
+  nutRecusaLog('Fora da loja pelo GPS: a '+km+' de '+LOJA+(pos.acc?' (precisão '+Math.round(pos.acc)+' m)':'')+'.');
   geoMostrar('VOCÊ NÃO ESTÁ NA LOJA','O checklist de <b>'+esc(LOJA)+'</b> só pode ser feito <b>dentro da loja</b>.<br><br>Você está a <b>'+km+'</b>.<br><span style="font-size:12px;color:var(--d-muted)">Se você está na loja, vá para perto da porta ou de uma janela e toque em “Conferir de novo”.</span>',true);
   return false;
 }
@@ -430,13 +431,25 @@ function fotoEscolhida(inp){
   }; img.src=rd.result; };
   rd.readAsDataURL(f);
 }
+// 03/12/2026 (Robson): o motivo de não enviar aparece numa caixa vermelha grande no topo e fica registrado no sistema
+// (POST nutriRecusa; o servidor registra sozinho o que ele recusar), para a gestão ver na linha do tempo da loja.
+function avisoTopo(m){
+  let el=document.getElementById('avisoTopo');
+  if(!m){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='avisoTopo'; el.setAttribute('role','alert');
+    el.style.cssText='position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:3000;background:#7a1010;border:2px solid #ff5a5a;color:#fff;border-radius:12px;padding:12px 40px 12px 14px;font-weight:700;font-size:16px;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.5)';
+    document.body.appendChild(el); }
+  el.innerHTML='⚠️ '+esc(m)+'<button type="button" aria-label="Fechar" onclick="avisoTopo(\'\')" style="position:absolute;right:6px;top:6px;background:none;border:none;color:#fff;font-size:22px;line-height:1;padding:6px;cursor:pointer">✕</button>';
+}
+const _nutRecusaVista={};
+function nutRecusaLog(m){ if(TESTE||!LOJA||_nutRecusaVista[m]) return; _nutRecusaVista[m]=1; post({action:'nutriRecusa',chave:H,unidade:LOJA,erro:m}).catch(()=>{}); }
 async function enviar(){
   tentou=true;
   if(!valido()){
     const y=window.scrollY; render(); window.scrollTo(0,y);
     const prim=document.querySelector('.item.falta, .av-novo.falta'); if(prim) prim.scrollIntoView({behavior:'smooth',block:'center'});
     const faltam=itensTodos().filter(it=>!(R[it.id]&&R[it.id].resp)).length;
-    const av=avValido(); toast(faltam?'Faltam '+faltam+' item(ns) sem resposta.':av||'Descreva o problema dos itens marcados NÃO.'); return;
+    const av=avValido(), m=faltam?'Faltam '+faltam+' item(ns) sem resposta.':av||'Descreva o problema dos itens marcados NÃO.'; toast(m); avisoTopo(m); nutRecusaLog(m); return;
   }
   const bt=document.getElementById('btnEnviar'); bt.disabled=true; bt.textContent='Conferindo a localização...';
   _geoAoOk=enviar;
@@ -447,7 +460,7 @@ async function enviar(){
   try{
     const r=await post({action:'nutriSalvar',chave:H,unidade:LOJA,lat:POS?POS.lat:'',lng:POS?POS.lng:'',acc:POS?POS.acc:'',itens,obs:R.__obs||'',avulsos:avAbertos().map(a=>{ const r=R['av_'+a.id]||{}; return {id:a.id,resp:r.resp,sugerir:!!r.sugerir,obs:r.resp==='nao'?(r.obs||''):'',plano:r.resp==='nao'?(r.plano||''):'',foto:r.resp==='nao'&&FOTOS['av_'+a.id]?{base64:FOTOS['av_'+a.id].base64,tipo:'image/jpeg'}:null}; }),
       avulsosNovos:avNovos().map(n=>({texto:n.texto,peso:n.peso,resp:n.resp,sugerir:!!n.sugerir,obs:n.obs||'',plano:n.plano||'',foto:FOTOS[n.k]?{base64:FOTOS[n.k].base64,tipo:'image/jpeg'}:null}))});
-    try{ localStorage.removeItem(chaveRasc()); }catch(e){}
+    try{ localStorage.removeItem(chaveRasc()); }catch(e){} avisoTopo('');
     bt.textContent='Enviar checklist'; // a próxima visita começa com o botão certo (antes ficava "Enviando...")
     document.getElementById('barra').style.display='none';
     app().innerHTML=`<div class="card" style="text-align:center"><div class="tit">${r.teste?'🧪 Teste — nada foi gravado':'✅ Checklist enviado'}</div>
@@ -460,6 +473,7 @@ async function enviar(){
   }catch(e){
     bt.disabled=false; bt.textContent='Enviar checklist';
     document.getElementById('msgFim').innerHTML='<div class="aviso err">⚠ Não enviou: '+esc(e.message)+'<br>Suas respostas continuam aqui. Tente de novo.</div>';
+    avisoTopo('Não enviou: '+e.message);
     if(e.fora) conferirLocal();
   }
 }
