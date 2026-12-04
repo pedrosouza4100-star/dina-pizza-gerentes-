@@ -461,6 +461,13 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
       <div id="hfOverlayForm"></div>
     </div>
   </div>
+  <div id="trcModal" role="dialog" aria-modal="true" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:1100;align-items:center;justify-content:center;padding:16px">
+    <div style="background:var(--card,#111827);border:2px solid #FFD000;border-radius:16px;max-width:440px;width:100%;padding:18px;color:var(--text,#fff)">
+      <div style="font-size:1.15rem;font-weight:800;margin-bottom:8px" id="trcModalTit">🔒 Hora de trancar o sorvete e o refrigerante</div>
+      <div id="trcModalTxt" style="font-size:0.95rem;line-height:1.45"></div>
+      <button type="button" class="alp-btn" style="margin-top:14px;width:100%" onclick="trcModalIr()">Vou agora</button>
+    </div>
+  </div>
   <div id="hforaModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1100;align-items:center;justify-content:center;padding:16px">
     <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto">
       <div style="font-weight:800;font-size:1.05rem;margin-bottom:6px">🛒 Comprei em mercado grande</div>
@@ -860,6 +867,11 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
 
     <!-- Etapa 4: fechamento da loja -->
     <div class="etapa-titulo"><b>4</b> Fechamento da loja</div>
+    <!-- Sorvete e refrigerante trancados no fim da noite (04/12/2026): às 23h, foto do cadeado e das máquinas, ou adiar com motivo -->
+    <div class="card card-full" id="cardTrancar" style="display:none">
+      <div class="card-label">🔒 Sorvete e refrigerante</div>
+      <div id="trcBox"></div>
+    </div>
     <!-- Lista de compras de hortifrúti (10/11/2026): obrigatória antes de enviar; menos Expressa, Capão Raso e Isaac Manhã -->
     <div class="card card-full" id="cardHF" style="display:none">
       <div class="card-label">🥬 Lista de compras — hortifrúti</div>
@@ -1860,7 +1872,7 @@ function iniciarApp(u){
   alpPreparar();
   alpcPreparar();
   hfPreparar();
-  pvIniciar(); manBotao(); rcbBotao(); bufMontCarregar();
+  pvIniciar(); manBotao(); rcbBotao(); bufMontCarregar(); trcCarregar();
   sdPreparar();
   setTimeout(()=>plcConferir(true),2500); // placar de hoje cancelado? (06/11/2026)
   renderEtapasChecklist();
@@ -2575,6 +2587,86 @@ function bufMontFoto(){
     if(r&&r.erro&&/fechou/.test(r.erro)){ BUF_M.estado='perdeu'; bufMontDesenhar(); }
   }, {msg:'Mostre o buffet montado, com as cubas cheias, e toque em “Bater foto”.'});
 }
+// ── Sorvete e refrigerante trancados no fim da noite (04/12/2026, servidor 2026-12-04-a, recurso trancarSorvete) ──
+// 8 lojas da noite com buffet. Às 23h o card acende e aparece o aviso: ir às mesas, perguntar se querem mais alguma coisa.
+// ✅ Tranquei = foto do freezer com cadeado e das máquinas fechadas. ⏳ Ainda não posso fechar = motivo + prazo (pode repetir).
+// Sem o "Tranquei" com foto o placar não é enviado.
+let TRC=null, _trcTimer=null, _trcAviso={}, _trcForm=false;
+const TRC_ROTEIRO='<b>1)</b> Vá até as mesas e veja quem ainda está consumindo.<br><b>2)</b> Pergunte: <i>"Vocês querem mais alguma coisa? Vamos encerrar o refrigerante e o sorvete."</i><br><b>3)</b> Tranque o freezer com o cadeado e feche as máquinas com a chave.<br><b>4)</b> Tire a foto. Se ainda não der para fechar, diga o motivo.';
+async function trcCarregar(){
+  const c=document.getElementById('cardTrancar'); if(!c) return; clearTimeout(_trcTimer);
+  let rc=null; try{ rc=await chkRecursos(); }catch(e){}
+  if(!unidadeAtual||(Array.isArray(rc)&&!rc.includes('trancarSorvete'))){ c.style.display='none'; TRC=null; return; }
+  let r=null; try{ r=await chkJsonp({action:'trcSituacao',unidade:unidadeAtual,senha:pvSenha()},20000); }catch(e){ r=null; }
+  if(r&&r.ok&&r.ativo===false){ c.style.display='none'; TRC=null; verificarBotaoRegistrar(); return; }
+  if(!r||!r.ok){ if(TRC){ c.style.display='block'; trcDesenhar(); } _trcTimer=setTimeout(trcCarregar,60000); return; }
+  if(TRC&&TRC.estado==='fechado'&&MODO_TESTE) r.estado='fechado', r.fechou=TRC.fechou; // no teste nada é gravado: mantém o que foi feito na tela
+  if(TRC&&MODO_TESTE&&TRC.adiamentos&&TRC.adiamentos.length>(r.adiamentos||[]).length){ r.adiamentos=TRC.adiamentos; r.estado=TRC.estado; }
+  TRC=r; c.style.display='block'; trcDesenhar(); verificarBotaoRegistrar(); trcConferirAviso();
+  if(TRC.estado!=='fechado') _trcTimer=setTimeout(trcCarregar,60000);
+}
+function trcAtualizarEstado(){ if(!TRC||TRC.estado==='fechado') return; const u=(TRC.adiamentos||[]).slice(-1)[0]; if(u&&(TRC.estado==='adiado'||TRC.estado==='vencido')) TRC.estado=Date.now()<u.ateMs?'adiado':'vencido'; }
+function trcHora(ms){ return new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }
+function trcDesenhar(){
+  const b=document.getElementById('trcBox'); if(!b||!TRC) return; trcAtualizarEstado();
+  const e=TRC.estado, teste=MODO_TESTE?'<div style="font-size:0.78rem;color:#b48cff;margin-top:6px">🧪 Modo teste: o horário não trava e nada é gravado.</div>':'';
+  const ad=(TRC.adiamentos||[]).map(a=>'<div style="font-size:0.8rem;color:var(--muted);margin-top:4px">⏳ '+escR(a.hora)+' — '+escR(a.motivo)+' · fechar '+escR(((TRC.prazos||[]).find(p=>p.k===a.prazo)||{}).txt||'')+(a.prazo!=='ultimo'?' (até '+trcHora(a.ateMs)+')':'')+'</div>').join('');
+  if(e==='fechado'&&TRC.fechou){ b.innerHTML='<div style="color:#2ecc71;font-weight:800">✅ Freezer e máquinas trancados às '+escR(TRC.fechou.hora)+'</div>'+ad+teste; return; }
+  const btns='<div id="trcMsg" style="font-size:0.85rem;margin:8px 0;min-height:14px"></div><button type="button" class="camera-btn" onclick="trcFoto()">📷 Tranquei — tirar a foto</button>';
+  if(e==='antes'){ b.innerHTML='<div class="card-meta">Às <b>'+escR(TRC.abre)+'</b>: vá até as mesas, pergunte se querem mais alguma coisa e tranque o <b>freezer de sorvete</b> e as <b>máquinas de refrigerante</b>. Com a loja vazia, pode trancar a partir das '+escR(TRC.cedo)+'.</div>'+btns+teste; return; }
+  const titulo=e==='vencido'?'<div style="color:#ff6b6b;font-weight:800;margin-bottom:6px">⏰ O prazo que você deu acabou. Feche agora ou diga de novo o motivo.</div>':e==='adiado'?'<div style="color:#ffb020;font-weight:800;margin-bottom:6px">⏳ Adiado. O placar só fecha depois da foto.</div>':'<div style="color:#FFD000;font-weight:800;margin-bottom:6px">🔔 Agora: hora de trancar o sorvete e o refrigerante</div>';
+  let h=titulo+'<div style="background:rgba(255,208,0,.08);border:1px solid rgba(255,208,0,.4);border-radius:10px;padding:10px;font-size:0.88rem;line-height:1.45">'+TRC_ROTEIRO+'</div>'+ad+btns;
+  if(e!=='adiado'||_trcForm){
+    h+=_trcForm?trcFormHtml():'<button type="button" class="falta-btn" style="margin-top:8px;width:100%" onclick="_trcForm=true;trcDesenhar()">⏳ Ainda não posso fechar</button>';
+  }
+  b.innerHTML=h+teste;
+}
+function trcFormHtml(){
+  const m=TRC.motivos||{}, op=Object.keys(m).map(k=>'<label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:0.9rem"><input type="radio" name="trcMot" value="'+k+'" onchange="document.getElementById(\'trcTxt\').style.display=this.value===\'outro\'?\'block\':\'none\'"> '+escR(m[k])+'</label>').join('');
+  const pz=(TRC.prazos||[]).map(p=>'<label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:0.9rem"><input type="radio" name="trcPz" value="'+p.k+'"> Vou fechar '+escR(p.txt)+'</label>').join('');
+  return '<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-top:8px"><div style="font-weight:800;margin-bottom:4px">Por que ainda não fechou?</div>'+op
+    +'<textarea id="trcTxt" maxlength="200" placeholder="Explique (mínimo 10 letras)" style="display:none;width:100%;margin-top:4px"></textarea>'
+    +'<div style="font-weight:800;margin:10px 0 4px">Quando vai fechar?</div>'+pz
+    +'<button type="button" class="alp-btn" style="margin-top:8px;width:100%" onclick="trcAdiar()">Salvar o motivo</button><button type="button" class="falta-btn" style="margin-top:6px;width:100%" onclick="_trcForm=false;trcDesenhar()">Voltar</button></div>';
+}
+async function trcAdiar(){
+  const msg=document.getElementById('trcMsg'), mot=(document.querySelector('input[name=trcMot]:checked')||{}).value, pz=(document.querySelector('input[name=trcPz]:checked')||{}).value, txt=((document.getElementById('trcTxt')||{}).value||'').trim();
+  const erro=t=>{ if(msg){ msg.textContent=t; msg.style.color='#ff6b6b'; } };
+  if(!mot) return erro('Escolha por que ainda não fechou.');
+  if(mot==='outro'&&txt.length<10) return erro('Explique o motivo (mínimo 10 letras).');
+  if(!pz) return erro('Escolha quando vai fechar.');
+  if(msg){ msg.textContent='Enviando…'; msg.style.color='#888'; }
+  let r=null; try{ const y=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'trcSalvar',acao:'adiar',unidade:unidadeAtual,senha:pvSenha(),papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',motivo:mot,texto:txt,prazo:pz})}); r=JSON.parse(await y.text()); }catch(e){ r=null; }
+  if(!r||!r.ok) return erro((r&&r.erro)||'Não enviou (sem conexão). Tente de novo.');
+  const min=pz==='30'?30:60, ad=r.adiamento||{hora:trcHora(Date.now()),motivo:(TRC.motivos[mot]+(txt?': '+txt:'')),prazo:pz,ateMs:Date.now()+min*60000};
+  TRC.adiamentos=(TRC.adiamentos||[]).concat([ad]); TRC.estado='adiado'; _trcForm=false;
+  if(typeof logProva==='function') logProva('TRANCAR_ADIOU',ad.motivo+' · '+pz);
+  trcModalFechar(); trcDesenhar(); verificarBotaoRegistrar();
+}
+function trcFoto(){
+  chkAbrirCamera('trancar', async foto=>{
+    const m=document.getElementById('trcMsg'); if(m){ m.textContent='⏳ Enviando a foto…'; m.style.color='#888'; }
+    let r=null; try{ const y=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'trcSalvar',acao:'fechou',unidade:unidadeAtual,senha:pvSenha(),papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',foto})}); r=JSON.parse(await y.text()); }catch(e){ r=null; }
+    if(!r||!r.ok){ const m2=document.getElementById('trcMsg'); if(m2){ m2.textContent=(r&&r.erro)||'Não enviou (sem conexão). Tente de novo.'; m2.style.color='#ff6b6b'; } return; }
+    TRC.estado='fechado'; TRC.fechou=r.fechou||{hora:trcHora(Date.now()),foto:''}; _trcForm=false;
+    if(typeof logProva==='function') logProva('TRANCAR_FECHOU',TRC.fechou.hora);
+    trcModalFechar(); trcDesenhar(); verificarBotaoRegistrar();
+  }, {msg:'🔒 Mostre o <b>freezer de sorvete com o cadeado</b> e as <b>máquinas de refrigerante fechadas</b> e toque em “Bater foto”.'});
+}
+// aviso na tela às 23h (e quando o prazo do adiamento acaba): 1 vez por situação
+function trcConferirAviso(){
+  if(!TRC||!TRC.ativo) return; trcAtualizarEstado();
+  const e=TRC.estado; if(e!=='aberto'&&e!=='vencido') return;
+  const k=e+'_'+(TRC.adiamentos||[]).length; if(_trcAviso[k]) return; _trcAviso[k]=1;
+  document.getElementById('trcModalTit').textContent=e==='vencido'?'⏰ O prazo acabou: hora de fechar':'🔒 Hora de trancar o sorvete e o refrigerante';
+  document.getElementById('trcModalTxt').innerHTML=TRC_ROTEIRO;
+  document.getElementById('trcModal').style.display='flex';
+  try{ if(navigator.vibrate) navigator.vibrate([300,150,300]); }catch(e){}
+  if(typeof logProva==='function') logProva('TRANCAR_AVISO',e);
+}
+function trcModalFechar(){ const m=document.getElementById('trcModal'); if(m) m.style.display='none'; }
+function trcModalIr(){ trcModalFechar(); irParaFalta('Trancar sorvete'); }
+setInterval(()=>{ if(TRC&&TRC.ativo&&TRC.estado!=='fechado'){ const antes=TRC.estado; trcAtualizarEstado(); if(TRC.estado!==antes) trcDesenhar(); trcConferirAviso(); } },30000);
 // ── Fim de ano: loja fechada (servidor 2026-11-25-a; 24/12 noite, 25/12 dia, 31/12 e 01/01) ──
 let FIM_FECHA_CLI=null, FIM_LOJAS_DIA_CLI=['Isaac Manhã'];
 function fimFechadaHoje(u){
@@ -3898,6 +3990,7 @@ function verificarBotaoRegistrar(){
   if(HF_ATIVO && !HF_SALVO) faltando.push('🥬 Lista de compras (hortifrúti)');
   if(HF_ATIVO && HF && HF.compra && !HF.compra.feita && !HF.compra.pendente && !HF.compra.semCompra && !HFC_DIA_PEND) faltando.push('🧾 Foto da compra de hortifrúti');
   if(HF_ATIVO && HF && HF.compraAtrasada) faltando.push('🧾 Compra de hortifrúti de '+HF.compraAtrasada.diaBr+' (pendente)');
+  if(TRC && TRC.ativo && TRC.estado!=='fechado') faltando.push('🔒 Trancar sorvete e refrigerante (foto)');
   if(!chkFechamentoFeito) faltando.push('🌙 Checklist de fechamento (último passo)');
 
   if(faltando.length>0){
@@ -3962,7 +4055,7 @@ function cxAtualizar(){ cxPreparar(); CX_TODOS.forEach(id=>{ const el=document.g
   if(f&&!CX_AUTO[id]){ CX_AUTO[id]=true; if(!el.contains(document.activeElement)) el.classList.add('cx-fechado'); } }); }
 
 function irParaFalta(txt){
-  const mapa=[['Responder reclamação','cardPV'],['Sobremesas e bebidas do balcão','cardBebidas'],['Prazo dos fornecedores','cardHF'],['Foto da compra','cardHF'],['Lista de compras','cardHF'],['Bebidas vendidas','cardBebidas'],['Conferir com o Alpha','cardAlpha'],['Checklist de Abertura','chkStatusWrap'],['Número dos Pedidos','cardPedidosIfood'],['Pedidos Não Confirmados','cardPedidosIfood'],['Não confirmados iFood','cardPedidosIfood'],['Faturamento','cardFat'],['Google','cardGoogle'],['iFood','cardIfood'],['Chamados','cardChamados'],['Cancelamentos','cardCancel'],['Fichas','cardFichas'],['Buffets','cardBuffets'],['Itens cancelados','cardVendasCanceladas'],['Vendas Canceladas','cardVendasCanceladas'],['Start Dina','cardStartDina'],['Falta de Produto','cardFaltaProduto'],['Equipe do dia','cardEquipe'],['Motoboys','cardMotoboys'],['Tempos de entrega','cardTempo'],['Checklist de Fechamento','cardChkFechamento']];
+  const mapa=[['Trancar sorvete','cardTrancar'],['Responder reclamação','cardPV'],['Sobremesas e bebidas do balcão','cardBebidas'],['Prazo dos fornecedores','cardHF'],['Foto da compra','cardHF'],['Lista de compras','cardHF'],['Bebidas vendidas','cardBebidas'],['Conferir com o Alpha','cardAlpha'],['Checklist de Abertura','chkStatusWrap'],['Número dos Pedidos','cardPedidosIfood'],['Pedidos Não Confirmados','cardPedidosIfood'],['Não confirmados iFood','cardPedidosIfood'],['Faturamento','cardFat'],['Google','cardGoogle'],['iFood','cardIfood'],['Chamados','cardChamados'],['Cancelamentos','cardCancel'],['Fichas','cardFichas'],['Buffets','cardBuffets'],['Itens cancelados','cardVendasCanceladas'],['Vendas Canceladas','cardVendasCanceladas'],['Start Dina','cardStartDina'],['Falta de Produto','cardFaltaProduto'],['Equipe do dia','cardEquipe'],['Motoboys','cardMotoboys'],['Tempos de entrega','cardTempo'],['Checklist de Fechamento','cardChkFechamento']];
   const tl=String(txt||'').toLowerCase(); const m=mapa.find(([k])=>tl.indexOf(k.toLowerCase())>=0); if(!m) return;
   const el=document.getElementById(m[1]); if(!el||el.offsetParent===null) return;
   if(el.classList.contains('cx-fechado')) cxAbrir(m[1]);
