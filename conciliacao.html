@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=7"></script>
+<script src="conciliacao-extrato.js?v=8"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -617,7 +617,7 @@ function ifpDesenhar(){
     +'<div class="ifp-barra"><i style="width:'+(T.invest/tI*100)+'%;background:var(--danger)"></i><i style="width:'+(T.ifood/tI*100)+'%;background:var(--green)"></i></div>'
     +'<div class="ifp-leg"><span>Dina (anúncios + promoção paga pela loja): <b>'+rs(T.invest)+'</b></span><span>iFood (promoções pagas pelo iFood): <b>'+rs(T.ifood)+'</b></span></div>';
   // ranking
-  h+='<div class="tit" style="margin-top:16px;font-size:15px">Ranking das lojas</div><p class="muted" style="margin:0 0 6px">Ordem pela sobra de cada R$ 100 vendidos no iFood (CMV '+ifpPc(P.cmv)+'). Recomendação dos anúncios pelo ROAS do iFood × o ponto de empate do perfil.</p>'
+  h+='<div class="tit" style="margin-top:16px;font-size:15px">Ranking das lojas</div><p class="muted" style="margin:0 0 6px">Ordem pela sobra de cada R$ 100 vendidos no iFood (CMV '+ifpPc(P.cmv)+'). Recomendação dos anúncios pelo ROAS do iFood × o ponto de empate do perfil (CMV + taxa do iFood + entrega própria de R$ '+nb(P.entregaRs)+' sobre o ticket do anúncio, nos perfis que entregam).</p>'
     +'<div class="rkc">'+P.ranking.map(L=>'<div><div class="l1"><span>'+L.posicao+'º '+esc(L.loja)+'</span><span style="white-space:nowrap'+(L.sobra<0?';color:var(--danger)':'')+'">R$ '+nb(L.sobra)+' por R$ 100</span></div>'
       +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Taxas '+ifpPc(L.taxasPct)+' · cupons '+ifpPc(L.promoLojaPct)+' · anúncios '+ifpPc(L.anunciosPct)+' · entrega '+ifpPc(L.entregaPct)+' · iFood devolveu − '+ifpPc(L.devolvidoPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
       +'<div class="l3">'+esc(ifpMotivo(L))+'</div></div>').join('')+'</div>'
@@ -628,7 +628,7 @@ function ifpDesenhar(){
     +'<div class="ifp-leg"><span>Investimento: '+cor('verde')+' '+cor('amarelo')+' '+cor('vermelho')+' '+cor('acima')+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';
   // anúncios por perfil
   if(P.anuncios.length) h+='<div class="tit" style="margin-top:16px;font-size:15px">Anúncios por perfil</div><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Perfil</th><th class="n">Investido</th><th class="n">Vendas pelo anúncio</th><th class="n">Pedidos</th><th class="n">Clientes novos</th><th class="n">ROAS</th><th class="n">Empate</th><th class="n">Custo por pedido</th></tr>'
-    +P.anuncios.map(a=>'<tr><td>'+esc(a.loja||'?')+'</td><td>'+esc(a.perfil||'?')+'</td><td class="n">'+rs(a.investido)+'</td><td class="n">'+rs(a.vendas)+'</td><td class="n">'+a.pedidos+'</td><td class="n">'+a.novos+'</td><td class="n"><span class="tag '+({verde:'vd',amarelo:'am',vermelho:'vm'}[a.cor]||'cz')+'">'+ifpX(a.roas)+'</span></td><td class="n">'+ifpX(a.equilibrio)+'</td><td class="n">'+rs(a.custoPedido)+'</td></tr>').join('')+'</table></div>';
+    +P.anuncios.map(a=>'<tr><td>'+esc(a.loja||'?')+'</td><td>'+esc(a.perfil||'?')+'</td><td class="n">'+rs(a.investido)+'</td><td class="n">'+rs(a.vendas)+'</td><td class="n">'+a.pedidos+'</td><td class="n">'+a.novos+'</td><td class="n"><span class="tag '+({verde:'vd',amarelo:'am',vermelho:'vm'}[a.cor]||'cz')+'">'+ifpX(a.roas)+'</span></td><td class="n">'+ifpX(a.equilibrio)+(a.entregaPct?'<div class="muted" style="font-size:.72rem">com entrega '+ifpPc(a.entregaPct)+'</div>':'')+'</td><td class="n">'+rs(a.custoPedido)+'</td></tr>').join('')+'</table></div>';
   // avisos (o que falta ou não bateu: perguntar, não deduzir)
   const av=[];
   if(P.semRelatorio.length) av.push('Falta o relatório de conciliação do iFood destes perfis: '+P.semRelatorio.join(', ')+'.');

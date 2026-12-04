@@ -204,10 +204,12 @@
       L.taxas = n2(L.taxas - r.comissao - r.transacao - r.entrega - r.taxaServico); L.ajustes = n2(L.ajustes + r.outros); L.devolvido = n2(L.ifood + L.ajustes); L.entregaPropria = n2(L.entregaPropria + entProp); L.pedidosProprios += pedProp;
     });
     ads.forEach(function (x) {
-      const pf = perfis[x.perfil] || {}, taxa = (pf.taxa || 13.6) / 100, be = Math.round(1 / Math.max(0.05, 1 - cmv - taxa) * 10) / 10;
+      // 04/12 (Robson): no perfil de entrega própria, cada pedido do anúncio também custa a entrega (R$ por pedido ÷ ticket do anúncio)
+      const pf = perfis[x.perfil] || {}, taxa = (pf.taxa || 13.6) / 100, tk = x.a.pedidos ? x.a.vendas / x.a.pedidos : 0;
+      const entPct = pf.taxa === 20.6 || !tk ? 0 : (entregaRs || 0) / tk, be = Math.round(1 / Math.max(0.05, 1 - cmv - taxa - entPct) * 10) / 10;
       const cor = !x.perfil ? '' : x.a.roas < be ? 'vermelho' : x.a.roas < be * 1.5 ? 'amarelo' : 'verde';
       const ln = { arquivo: x.a.arquivo, perfil: x.perfil, loja: pf.loja || (porPerfil[x.perfil] || {}).loja || '', investido: x.a.investido, vendas: x.a.vendas, pedidos: x.a.pedidos, novos: x.a.novos,
-        roas: x.a.roas, custoPedido: x.a.custoPedido, equilibrio: be, cor: cor, taxa: pf.taxa || 13.6 };
+        roas: x.a.roas, custoPedido: x.a.custoPedido, equilibrio: be, cor: cor, taxa: pf.taxa || 13.6, ticket: Math.round(tk * 100) / 100, entregaPct: Math.round(entPct * 1000) / 10 };
       linhasAds.push(ln); if (ln.loja && lojas[ln.loja]) lojas[ln.loja].ads.push(ln);
     });
     const tot = { vendas: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, taxas: 0, ajustes: 0, devolvido: 0, entregaPropria: 0, pedidosProprios: 0, exclusividade: 0 };
