@@ -162,6 +162,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .grp .gv{font-size:.82rem;color:var(--muted)}
 .grp .gd{font-weight:900;text-align:right;white-space:nowrap}
 .grp .corpo{padding:0 12px 12px}
+.grp .sub{font-size:.78rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 2px}
+.aj-l{padding:8px 0;border-top:1px solid var(--border)}.aj-l .t{font-weight:700}.aj-l .d{font-size:.84rem;color:var(--muted)}
 .arqs{display:grid;gap:6px;margin-top:10px}
 .arq{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
 .arq span{min-width:0;overflow-wrap:anywhere}
@@ -226,7 +228,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
     <section id="aba-ifood" hidden><div id="ifoodContas"></div><div id="ifp"></div></section>
     <section id="aba-aj" hidden>
       <div id="ajConteudo"></div>
-      <div class="card" id="extCard"><div class="tit">Arquivos carregados</div><p class="muted">Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.</p><div id="extArqs"></div></div>
+      <details class="grp" id="extCard" data-bloco="aj|arqs"><summary><div><div class="gn">Arquivos carregados</div><div class="gv" id="extCardRes">Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.</div></div><div class="gd"></div></summary><div class="corpo"><p class="muted">Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.</p><div id="extArqs"></div></div></details>
       <div class="card" id="admBox" style="display:none">
         <div class="tit">Senha do financeiro (Duda)</div>
         <p class="muted" id="finSit"></p>
@@ -302,17 +304,26 @@ function desenhar(){
       +'</td><td class="n w">'+rs(l.bruto)+'</td><td class="n w">'+pc(l.taxa)+'</td><td class="n"><b>'+rs(l.liquido)+'</b></td><td class="muted w">'+l.diasVenda.map(d=>d.slice(8,10)+'/'+d.slice(5,7)).join(', ')+'</td></tr>').join('')
     +(linhas.length?'':'<tr><td colspan="8" class="muted">Nada nesse dia.</td></tr>')+'</table></div></div>';
   document.getElementById('res').innerHTML=h;
-  // Ajustes (04/12): taxas, formas sem regra, vendas fora do banco e a conferência completa
+  // Ajustes (04/12, em blocos): uma linha por assunto; dentro, juntado por forma com as lojas numa linha só
   h='';
-  const dif=j.taxas.filter(t=>t.diferente);
-  h+='<div class="card"><div class="tit">Taxa contratada × taxa no Alpha</div>'+(dif.length?'<p class="muted" style="margin-bottom:8px">Onde o Alpha está com outra taxa cadastrada. Vale conferir o contrato ou o cadastro no Alpha.</p>':'<p class="muted">Nenhuma diferença no período.</p>')
-    +(j.taxas.length?'<div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Forma</th><th class="n">Contratada</th><th class="n">No Alpha</th><th></th></tr>'+j.taxas.map(t=>'<tr><td>'+esc(t.loja)+'</td><td>'+esc(t.nome)+'</td><td class="n">'+pc(t.contratada)+'</td><td class="n">'+pc(t.alpha)+'</td><td>'+(t.diferente?'<span class="tag vm">diferente</span>':'<span class="tag vd">igual</span>')+'</td></tr>').join('')+'</table></div>':'')+'</div>';
-  if(j.semRegra&&j.semRegra.length) h+='<div class="card"><div class="tit">Formas de pagamento sem regra</div><p class="muted" style="margin-bottom:8px">Vieram do Alpha e não sei em que banco caem. Me avise qual é a regra.</p><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Como veio do Alpha</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
-    +j.semRegra.map(s=>'<tr><td>'+esc(s.loja)+'</td><td>'+esc(s.formas.join(', '))+(s.naoUsa?'<span class="tag vm">a Dina não usa mais: conferir o lançamento no caixa</span>':'')+'</td><td class="n">'+s.qtd+'</td><td class="n">'+rs(s.bruto)+'</td></tr>').join('')+'</table></div></div>';
+  const juntar=(lista,chave)=>{ const m={}, o=[]; lista.forEach(x=>{ const k=chave(x); if(!m[k]){ m[k]={k:k,itens:[]}; o.push(m[k]); } m[k].itens.push(x); }); return o; };
+  const lojasTxt=xs=>Array.from(new Set(xs.map(x=>x.loja))).join(', ');
+  const tx=juntar(j.taxas,t=>t.nome+'|'+t.contratada+'|'+t.alpha), txd=tx.filter(g=>g.itens[0].diferente), txi=tx.filter(g=>!g.itens[0].diferente);
+  const txLinha=g=>{ const t=g.itens[0]; return '<div class="aj-l"><div class="t">'+esc(t.nome)+': contratada '+pc(t.contratada)+', no Alpha '+pc(t.alpha)+(t.diferente?' <span class="tag vm">diferente</span>':'')+'</div><div class="d">'+esc(lojasTxt(g.itens))+'</div></div>'; };
+  const nLjD=new Set(j.taxas.filter(t=>t.diferente).map(t=>t.loja)).size;
+  h+=blocoAbre('aj','taxas','Taxa contratada × taxa no Alpha',txd.length?txd.length+' taxa(s) diferente(s) em '+nLjD+' loja(s)':'nenhuma diferença no período',txd.length?'<span class="tag vm">conferir</span>':'<span class="tag vd">ok</span>',
+    (txd.length?'<p class="muted" style="margin:0 0 4px">Onde o Alpha está com outra taxa cadastrada. Vale conferir o contrato ou o cadastro no Alpha.</p>'+txd.map(txLinha).join(''):'')
+    +(txi.length?blocoAbre('aj','taxasIguais','Ver as taxas iguais',txi.length+' forma(s)','',txi.map(txLinha).join('')):''));
+  if(j.semRegra&&j.semRegra.length){ const sr=juntar(j.semRegra,x=>x.formas.join(', ')+'|'+(x.naoUsa?1:0)), tot=j.semRegra.reduce((a,x)=>a+x.bruto,0);
+    h+=blocoAbre('aj','semregra','Formas de pagamento sem regra',sr.length+' forma(s) · vieram do Alpha e não sei em que banco caem',rs(tot),
+      sr.map(g=>{ const x=g.itens[0], q=g.itens.reduce((a,y)=>a+y.qtd,0), v=g.itens.reduce((a,y)=>a+y.bruto,0);
+        return '<div class="aj-l"><div class="t">'+esc(x.formas.join(', '))+(x.naoUsa?' <span class="tag vm">a Dina não usa mais: conferir o lançamento no caixa</span>':'')+'</div><div class="d">'+esc(lojasTxt(g.itens))+' · '+q+' venda(s) · '+rs(v)+'</div></div>'; }).join('')); }
   // 03/12: vendas do período que não passam por banco (dinheiro, cortesia, convênio = desconto em folha, reserva aplicativo = LeadsFood)
-  if(j.foraDosBancos&&j.foraDosBancos.length){ const tot=j.foraDosBancos.reduce((a,f)=>a+f.bruto,0);
-    h+='<details class="grp"><summary><div><div class="gn">Vendas que não passam pelo banco</div><div class="gv">Dinheiro, cortesia, convênio (desconto em folha) e reserva aplicativo (LeadsFood) · vendas de '+dataBR(j.de)+' a '+dataBR(j.ate)+'</div></div><div class="gd">'+rs(tot)+'</div></summary><div class="corpo"><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Forma</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
-    +j.foraDosBancos.map(f=>'<tr><td>'+esc(f.loja)+'</td><td>'+esc(f.nome)+'</td><td class="n">'+f.qtd+'</td><td class="n">'+rs(f.bruto)+'</td></tr>').join('')+'</table></div></div></details>'; }
+  if(j.foraDosBancos&&j.foraDosBancos.length){ const fb=juntar(j.foraDosBancos,f=>f.nome), tot=j.foraDosBancos.reduce((a,f)=>a+f.bruto,0);
+    h+=blocoAbre('aj','fora','Vendas que não passam pelo banco','Dinheiro, cortesia, convênio (desconto em folha) e reserva aplicativo (LeadsFood) · '+dataBR(j.de)+' a '+dataBR(j.ate),rs(tot),
+      fb.map(g=>{ const v=g.itens.reduce((a,f)=>a+f.bruto,0), q=g.itens.reduce((a,f)=>a+f.qtd,0);
+        return blocoAbre('aj','fora|'+g.k,esc(g.k),q+' venda(s) em '+g.itens.length+' loja(s)',rs(v),'<div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
+          +g.itens.map(f=>'<tr><td>'+esc(f.loja)+'</td><td class="n">'+f.qtd+'</td><td class="n">'+rs(f.bruto)+'</td></tr>').join('')+'</table></div>'); }).join('')); }
   h+=extConferenciaHtml();
   document.getElementById('ajConteudo').innerHTML=h;
   telaNova();
@@ -387,6 +398,7 @@ function extArqsDesenhar(){
   box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ads'?'<b>Anúncios iFood</b> · '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · investido '+rs(a.investido)+(a.investido>0?' · ROAS '+String(a.roas).replace('.',',')+'x':' · sem anúncio no período'):a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
     +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>':'<p class="muted">Nenhum arquivo carregado.</p>');
   const nO=EXT.filter(a=>a.ok&&!a.tipo).length, nI=EXT.filter(a=>a.ok&&a.tipo==='ifood').length, nA=EXT.filter(a=>a.ok&&a.tipo==='ads').length, nE=EXT.filter(a=>!a.ok).length;
+  { const r=document.getElementById('extCardRes'); if(r) r.innerHTML=EXT.length?(EXT.length+' arquivo(s) neste aparelho'+(nE?' · <b style="color:var(--danger)">'+nE+' com problema</b>':'')):'Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.'; }
   document.getElementById('arqResumo').innerHTML=EXT.length?(nO+' extrato(s) · '+nI+' relatório(s) do iFood · '+nA+' de anúncios'+(nE?' · <b style="color:var(--danger)">'+nE+' com problema (ver em Ajustes)</b>':'')):'';
   document.getElementById('sugPer').innerHTML=extSugestaoHtml();
   if(AG) telaNova();
@@ -398,8 +410,7 @@ function nb(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDig
 function nbDif(v){ v=Number(v)||0; return (v>0?'+':v<0?'−':'')+nb(Math.abs(v)); }
 function extConferenciaHtml(){
   if(!EXT.length||!AG) return '';
-  const c=confAtual(); if(!c) return ''; let h=lojasAvisoConf()+'<div class="card"><div class="tit">Conferência completa, banco por banco <span class="muted">· '+dataBR(c.de)+' a '+dataBR(c.ate)+'</span></div>'
-    +'<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada; no iFood com relatório, o que o próprio iFood diz que vai pagar. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
+  const c=confAtual(); if(!c) return ''; let h='<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada; no iFood com relatório, o que o próprio iFood diz que vai pagar. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
   if(!c.grupos.length) h+='<p class="muted" style="margin-top:8px">Nada para conferir nesse período.</p>';
   c.grupos.forEach(g=>{
     h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+(g.naEntrega?' · pago na entrega, direto na loja: '+rs(g.naEntrega):'')+'</div></div>'
@@ -412,7 +423,8 @@ function extConferenciaHtml(){
     +c.outros.map(o=>'<tr><td>'+esc(o.banco)+'</td><td>'+esc(o.texto)+'</td><td class="n">'+o.qtd+'</td><td class="n">'+rs(o.valor)+'</td></tr>').join('')+'</table></div></div></details>';
   if(c.internas.length||c.saidas.length) h+='<details class="grp"><summary><div><div class="gn">Entre empresas e saídas</div><div class="gv">Não entram na conferência das vendas. As saídas ficam para a Fase 4 (contas a pagar).</div></div><div class="gd"></div></summary><div class="corpo"><div class="tab-wrap"><table class="tab td"><tr><th>Banco</th><th class="n">Entrou de empresa do grupo</th><th class="n">Saiu para empresa do grupo</th><th class="n">Outras saídas</th></tr>'
     +Array.from(new Set(c.internas.map(x=>x.banco).concat(c.saidas.map(x=>x.banco)))).map(b=>{ const i=c.internas.find(x=>x.banco===b)||{entrou:0,saiu:0}, s=c.saidas.find(x=>x.banco===b)||{valor:0}; return '<tr><td>'+esc(b)+'</td><td class="n">'+nb(i.entrou)+'</td><td class="n">'+nb(Math.abs(i.saiu))+'</td><td class="n">'+nb(Math.abs(s.valor))+'</td></tr>'; }).join('')+'</table></div></div></details>';
-  return h+'</div>';
+  const nd=c.grupos.filter(g=>g.sit==='diferenca').length;
+  return lojasAvisoConf()+blocoAbre('aj','conf','Conferência completa, banco por banco',dataBR(c.de)+' a '+dataBR(c.ate)+' · '+c.grupos.length+' grupo(s)'+(nd?', '+nd+' com diferença':''),nd?'<span class="tag vm">'+nd+' diferença(s)</span>':'<span class="tag vd">ok</span>',h);
 }
 // 04/12: o que o iFood descontou nos repasses do período (pelos relatórios)
 const EXT_COMP=[['entradas','Pago online pelos clientes'],['comissao','Comissão'],['transacao','Taxa de transação'],['entrega','Entrega do iFood'],['anuncios','Anúncios'],['taxaServico','Taxa de serviço (fica com o iFood)'],['promocoes','Promoções pagas pelo iFood'],['outros','Outros ajustes']];
@@ -458,14 +470,28 @@ function expDe(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]
 function pendItens(c){
   const it=[];
   if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca') return;
-      it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
+      it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,bk:'banco',cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
         d:dataBR(c.de)+' a '+dataBR(c.ate)+': caiu '+rs(Math.abs(g.dif))+(g.dif<0?' a menos':' a mais')+' do que tinha que cair ('+rs(g.esperado)+' × '+rs(g.caiu)+')',v:g.dif,g:g}); });
-    c.outros.forEach(o=>it.push({id:'out|'+o.banco+'|'+hTxt(o.texto),tipo:'outros:'+o.banco,cor:'am',t:'Entrada não reconhecida · '+o.banco,d:'"'+o.texto+'" · '+o.qtd+' vez(es)',v:o.valor,tt:'Entrada não reconhecida · '+o.banco})); }
-  (AG&&AG.semRegra||[]).forEach(x=>it.push({id:'sr|'+x.loja+'|'+x.formas.join('+'),tipo:x.naoUsa?'naousa':'semregra',cor:x.naoUsa?'vm':'am',
-    t:(x.naoUsa?'Forma que a Dina não usa mais':'Forma de pagamento sem regra')+' · '+x.loja,d:x.formas.join(', ')+' · '+x.qtd+' venda(s)'+(x.naoUsa?': conferir o lançamento no caixa':''),v:-x.bruto}));
+    c.outros.forEach(o=>it.push({id:'out|'+o.banco+'|'+hTxt(o.texto),tipo:'outros:'+o.banco,cor:'am',bk:'outros',banco:o.banco,t:'"'+o.texto+'"',d:o.qtd+' vez(es) no extrato',v:o.valor,tt:'Entrada não reconhecida · '+o.banco})); }
+  (AG&&AG.semRegra||[]).forEach(x=>it.push({id:'sr|'+x.loja+'|'+x.formas.join('+'),tipo:x.naoUsa?'naousa':'semregra',bk:x.naoUsa?'naousa':'semregra',cor:x.naoUsa?'vm':'am',
+    tt:(x.naoUsa?'Forma que a Dina não usa mais':'Forma de pagamento sem regra')+' · '+x.loja,t:x.loja,d:x.formas.join(', ')+' · '+x.qtd+' venda(s)'+(x.naoUsa?': conferir o lançamento no caixa':''),v:-x.bruto}));
   return it;
 }
 let PEND_ABERTA='', DET_ABERTO='';
+// blocos que abrem e fecham (04/12): fica lembrado qual estava aberto enquanto a tela é redesenhada
+const BLOCOS_ABERTOS={};
+function blocoAbre(onde,k,titulo,resumo,valor,corpo){ const key=onde+'|'+k;
+  return '<details class="grp" data-bloco="'+esc(key)+'"'+(BLOCOS_ABERTOS[key]?' open':'')+'><summary><div><div class="gn">'+titulo+'</div><div class="gv">'+resumo+'</div></div><div class="gd">'+valor+'</div></summary><div class="corpo">'+corpo+'</div></details>'; }
+document.addEventListener('toggle',ev=>{ const d=ev.target; if(d&&d.dataset&&d.dataset.bloco) BLOCOS_ABERTOS[d.dataset.bloco]=d.open; },true);
+const PEND_BLOCOS=[['banco','🔴 Bancos com diferença'],['outros','🟡 Entradas que o banco não sabe o que são'],['semregra','🟡 Formas de pagamento sem regra'],['naousa','🔴 Formas que a Dina não usa mais']];
+function pendBlocos(lista,linha){
+  return PEND_BLOCOS.map(([k,nome])=>{ const xs=lista.filter(x=>x.bk===k); if(!xs.length) return '';
+    const tot=xs.reduce((a,x)=>a+Math.abs(x.v||0),0); let corpo;
+    if(k==='outros'){ const bs=Array.from(new Set(xs.map(x=>x.banco))); corpo=bs.map(b=>'<div class="sub">'+esc(b)+'</div>'+xs.filter(x=>x.banco===b).map(linha).join('')).join(''); }
+    else corpo=xs.map(linha).join('');
+    // pendência com o formulário aberto: o bloco fica aberto
+    if(xs.some(x=>x.id===PEND_ABERTA||x.id===DET_ABERTO)) BLOCOS_ABERTOS['pend|'+k]=true;
+    return blocoAbre('pend',k,nome,xs.length+' pendência(s)',rs(tot),corpo); }).join(''); }
 function telaNova(){
   const c=confAtual(), it=pendItens(c), abertos=it.filter(x=>!expDe(x.id)), feitos=it.filter(x=>expDe(x.id));
   // topo
@@ -485,9 +511,9 @@ function telaNova(){
   let h='<div class="card"><div class="tit">O que precisa de você</div><p class="muted" style="margin:0 0 6px">Só aparece o que não bateu. O que bateu fica no calendário. Explicou, sai da lista.</p>';
   if(!AG) h+='<p class="muted">Carregando a agenda…</p>';
   else if(!c&&!abertos.length) h+='<p class="muted">Escolha os extratos (.ofx) na barra de cima para conferir com os bancos.</p>';
-  else h+=abertos.length?abertos.map(linha).join(''):'<p class="muted">Tudo conferido. Nada para resolver.</p>';
+  else h+=abertos.length?pendBlocos(abertos,linha):'<p class="muted">Tudo conferido. Nada para resolver.</p>';
   if(abertos.length&&!servNovo()) h+='<div class="aviso" style="margin-top:8px">Para explicar as pendências, cole o Conciliacao.gs novo no Apps Script.</div>';
-  h+='</div>'+(feitos.length?'<div class="card"><div class="tit">Explicados</div>'+feitos.map(linha).join('')+'</div>':'');
+  h+=(feitos.length?blocoAbre('pend','exp','✅ Explicados',feitos.length+' pendência(s) já explicada(s)','',feitos.map(linha).join('')):'')+'</div>';
   document.getElementById('aba-pend').innerHTML=lojasAvisoConf()+h;
   calDesenhar(c);
   // iFood: contas do BTG (conferência) + painel
