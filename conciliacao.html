@@ -87,9 +87,12 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 @media (max-width:600px){ .rk-wrap{display:none} .rkc{display:block} }
 @media print{ .rk-wrap{display:block!important} .rkc{display:none!important} }
 @media print{
-  body *{visibility:hidden}
-  #ifp,#ifp *{visibility:visible}
-  #ifp{position:absolute;left:0;top:0;width:100%;background:#fff;color:#111}
+  /* 04/12: display:none (com visibility a página inteira ia para o PDF: 78 páginas, 75 em branco) */
+  html,body{background:#fff!important}
+  header,#login,#app>*:not(#ifp){display:none!important}
+  main{padding:0!important;margin:0!important;max-width:none!important}
+  #ifp{background:#fff;color:#111}
+  #ifp .rk th{white-space:normal;font-size:9px}
   #ifp .card,#ifp .ifp-nums>div{background:#fff;border-color:#bbb;color:#111}
   #ifp .muted,#ifp .r,#ifp .s{color:#444}
   #ifp .tab th,#ifp .tab td{border-color:#ccc;color:#111}
