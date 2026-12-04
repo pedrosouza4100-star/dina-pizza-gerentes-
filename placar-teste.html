@@ -675,6 +675,8 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
           <button class="falta-btn" id="faltaBtnSim" onclick="registrarFalta('sim')">⚠️ Faltou produto</button>
         </div>
         <textarea class="falta-produto-input" id="faltaProdutoDesc" placeholder="Qual(is) produto(s) faltou?" style="display:none"></textarea>
+        <div id="faltaCdBox" style="display:none;margin-top:8px"><div style="font-size:.82rem;font-weight:700;margin-bottom:6px">Esse produto foi pedido ao CD?</div>
+          <div class="falta-btns" style="flex-wrap:wrap"><button type="button" class="falta-btn" data-cd="sim" onclick="faltaCd('sim')">📦 Pedi e não chegou</button><button type="button" class="falta-btn" data-cd="nao" onclick="faltaCd('nao')">🙋 Não pedi</button><button type="button" class="falta-btn" data-cd="naoCD" onclick="faltaCd('naoCD')">🏪 Não é produto do CD</button></div></div>
         <button class="falta-btn sim" id="faltaBtnConfirmar" onclick="confirmarFaltaSim()" style="display:none;margin-top:8px">✓ Confirmar falta</button>
       </div>
       <div id="faltaRegistrada" style="display:none;font-size:0.82rem;padding:8px;border-radius:6px;margin-top:4px"></div>
@@ -1290,6 +1292,7 @@ function enviarTempoReal(tipo, dados, aoResponder, ms, aoSemResposta){
   if(dados.horario!==undefined) params+='&horario='+encodeURIComponent(dados.horario);
   if(dados.registro!==undefined) params+='&registro='+dados.registro;
   if(dados.justificativa) params+='&justificativa='+encodeURIComponent(String(dados.justificativa).slice(0,300));
+  if(dados.pediuCD) params+='&pediuCD='+encodeURIComponent(dados.pediuCD); // 03/12/2026
   params+='&t='+Date.now()+'&callback='+cb;
   s.src=SCRIPT_URL+'?'+params;
   document.head.appendChild(s);
@@ -1465,6 +1468,7 @@ function registrarFalta(opcao){
     // Mostra campo de descrição e botão confirmar — não fecha ainda
     document.getElementById('faltaProdutoDesc').style.display='block';
     document.getElementById('faltaBtnConfirmar').style.display='block';
+    faltaCdPreparar();
     document.getElementById('faltaBtnSim').className='falta-btn sim';
     document.getElementById('faltaBtnNao').className='falta-btn';
     document.getElementById('faltaProdutoDesc').focus();
@@ -1521,10 +1525,21 @@ function verificarDesbloqueioFalta(){
 function confirmarFaltaSim(){
   const desc=document.getElementById('faltaProdutoDesc').value.trim();
   if(!desc){alert('Por favor descreva qual produto está faltando.');return;}
+  if(FALTA_CD_ON&&!FALTA_CD){alert('Responda: esse produto foi pedido ao CD?');document.getElementById('faltaCdBox').scrollIntoView({behavior:'smooth',block:'center'});return;}
   const d={status:'sim',descricao:desc,hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+  if(FALTA_CD_ON&&FALTA_CD) d.pediuCD=FALTA_CD;
   salvarFalta(d);
 }
 
+// 03/12/2026 (Robson): o gerente diz se pediu ao CD. Falta repetida só vai ao Sidinei quando foi pedido e não chegou;
+// não pedido ou produto que não é do CD vai só ao GDI. Só aparece com o recurso faltaPediuCD do servidor.
+let FALTA_CD='', FALTA_CD_ON=false;
+async function faltaCdPreparar(){
+  FALTA_CD=''; document.querySelectorAll('#faltaCdBox [data-cd]').forEach(b=>b.className='falta-btn');
+  try{ const rc=await chkRecursos(); FALTA_CD_ON=rc.includes('faltaPediuCD'); }catch(e){ FALTA_CD_ON=false; }
+  const box=document.getElementById('faltaCdBox'); if(box) box.style.display=FALTA_CD_ON&&faltaStatus==='sim'?'block':'none';
+}
+function faltaCd(v){ FALTA_CD=v; document.querySelectorAll('#faltaCdBox [data-cd]').forEach(b=>b.className='falta-btn'+(b.dataset.cd===v?' sim':'')); }
 function salvarFaltaLocal(){
   // Mantido por compatibilidade mas não faz mais nada automático
 }
@@ -1535,7 +1550,7 @@ function salvarFalta(d){
   verificarBotaoRegistrar();
   avaliar();
   // Envia em tempo real para o Call Center
-  enviarTempoReal('falta', {status:d.status, descricao:d.descricao||''});
+  enviarTempoReal('falta', {status:d.status, descricao:d.descricao||'', pediuCD:d.pediuCD});
   setTimeout(()=>fltMostrar(d),1200);
 }
 
@@ -1557,7 +1572,7 @@ function mostrarFaltaRegistrada(d){
     reg.style.background='rgba(255,59,59,0.1)';
     reg.style.border='1px solid var(--danger)';
     reg.style.color='var(--danger)';
-    reg.innerHTML=`⚠️ Faltou produto <span style="color:var(--muted);font-size:0.72rem">(${d.hora})</span><br><span style="color:var(--text);font-size:0.8rem">${d.descricao||'—'}</span>` + btnAlterar;
+    reg.innerHTML=`⚠️ Faltou produto <span style="color:var(--muted);font-size:0.72rem">(${d.hora})</span><br><span style="color:var(--text);font-size:0.8rem">${d.descricao||'—'}</span>${d.pediuCD?'<br><span style="color:var(--muted);font-size:0.74rem">'+({sim:'📦 Pedi ao CD e não chegou',nao:'🙋 Não pedi ao CD',naoCD:'🏪 Não é produto do CD'}[d.pediuCD]||'')+'</span>':''}` + btnAlterar;
     tag.className='tag warn';tag.textContent='Falta registrada';
   }
   const info=document.getElementById('faltaHorarioInfo');
@@ -1571,6 +1586,7 @@ function alterarFalta(){
   document.getElementById('faltaProdutoDesc').style.display='none';
   document.getElementById('faltaBtnConfirmar').style.display='none';
   document.getElementById('faltaProdutoDesc').value='';
+  FALTA_CD=''; { const cb=document.getElementById('faltaCdBox'); if(cb) cb.style.display='none'; }
   document.getElementById('faltaBtnSim').className='falta-btn';
   document.getElementById('faltaBtnNao').className='falta-btn';
   reg.style.display='none';
@@ -5357,7 +5373,7 @@ function limpar(){
   const fw=document.getElementById('faltaWrap');if(fw)fw.style.display='flex';
   const fr=document.getElementById('faltaRegistrada');if(fr)fr.style.display='none';
   const fd=document.getElementById('faltaProdutoDesc');if(fd){fd.style.display='none';fd.value='';}
-  const fb3=document.getElementById('faltaBtnConfirmar');if(fb3)fb3.style.display='none';  const fb1=document.getElementById('faltaBtnNao');if(fb1)fb1.className='falta-btn';
+  const fb3=document.getElementById('faltaBtnConfirmar');if(fb3)fb3.style.display='none';  FALTA_CD=''; { const cb=document.getElementById('faltaCdBox'); if(cb) cb.style.display='none'; }  const fb1=document.getElementById('faltaBtnNao');if(fb1)fb1.className='falta-btn';
   const fb2=document.getElementById('faltaBtnSim');if(fb2)fb2.className='falta-btn';
   const startTag=document.getElementById('startDinaTag');startTag.textContent='';startTag.className='tag';
   ['cardFat','cardGoogle','cardIfood','cardChamados','cardCancel','cardPedidosIfood','cardVendasCanceladas'].forEach(id=>{
