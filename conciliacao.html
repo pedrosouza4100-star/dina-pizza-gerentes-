@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=4"></script>
+<script src="conciliacao-extrato.js?v=5"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -79,6 +79,42 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .tag.ac{background:var(--danger);color:#fff}
 .ifp-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.78rem;color:var(--muted);margin-top:8px}
 .soimp{display:none}
+/* tela nova (04/12) */
+.topo{margin:0 0 12px}
+.topo .v{font-size:1.5rem}
+.topo>.per{grid-column:1/-1;background:none;border:0;padding:0 2px;font-size:.85rem;color:var(--muted)}
+@media(max-width:600px){.topo{grid-template-columns:repeat(3,1fr);gap:6px}.topo>div{padding:8px}.topo .v{font-size:1.05rem}.topo .s{display:none}.topo .r{font-size:.72rem}}
+.barra-f{padding:12px 16px}
+.arq-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+.arq-bar .subir{margin:0}
+.lojas{position:relative}
+.lojas>summary{list-style:none;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lojas>summary::-webkit-details-marker{display:none}
+.lojas-p{position:absolute;z-index:5;left:0;top:calc(100% + 4px);min-width:250px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.lojas-p .atal{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.lojas-p label{display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:.92rem;cursor:pointer}
+.lojas-p input{width:auto}
+.abas{display:flex;gap:4px;margin:4px 0 12px;overflow-x:auto;border-bottom:1px solid var(--border)}
+.abas button{font:inherit;font-weight:700;font-size:.95rem;color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:11px 12px 10px;cursor:pointer;white-space:nowrap}
+.abas button[aria-selected=true]{color:var(--text);border-bottom-color:var(--d-red,#e53935)}
+.abas .q{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:10px;background:var(--danger);color:#fff;font-size:.72rem}
+.pd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.pd:first-of-type{border-top:0}
+.pd .pt{width:12px;height:12px;border-radius:50%}
+.pd .t{font-weight:700}
+.pd .d{font-size:.85rem;color:var(--muted)}
+.pd .val{font-weight:800;white-space:nowrap;text-align:right}
+.pd .ac{grid-column:2/4;display:flex;flex-wrap:wrap;gap:8px}
+.pd .fm{grid-column:1/4;background:var(--surface);border-radius:12px;padding:12px;display:grid;gap:8px}
+.pd .det{grid-column:1/4}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .sem{font-size:.78rem;color:var(--muted);text-align:center;font-weight:700}
+.cal .cd{background:var(--surface);border:1px solid transparent;border-radius:10px;min-height:62px;padding:6px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.cal .cd[disabled]{cursor:default;opacity:.35}
+.cal .cd.sel{border-color:var(--d-red,#e53935)}
+.cal .bols{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.cal .bols i{width:11px;height:11px;border-radius:50%;display:block}
+@media (max-width:600px){ .pd{grid-template-columns:auto minmax(0,1fr)} .pd .val{grid-column:2;text-align:left} .pd .ac{grid-column:1/3} .cal .cd{min-height:48px;padding:4px} }
 .rkc{display:none}
 .rkc>div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:8px}
 .rkc .l1{display:flex;justify-content:space-between;gap:8px;font-weight:800}
@@ -89,7 +125,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 @media print{
   /* 04/12: display:none (com visibility a página inteira ia para o PDF: 78 páginas, 75 em branco) */
   html,body{background:#fff!important}
-  header,#login,#app>*:not(#ifp){display:none!important}
+  header,#login,#app>*:not(#aba-ifood),#ifoodContas{display:none!important}
+  #aba-ifood{display:block!important}
   main{padding:0!important;margin:0!important;max-width:none!important}
   #ifp{background:#fff;color:#111}
   #ifp .rk th{white-space:normal;font-size:9px}
@@ -162,34 +199,43 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
   </div>
 
   <div id="app" style="display:none">
-    <div class="card">
-      <div class="tit">Agenda de recebimentos</div>
-      <p class="muted">Quanto tem que cair em cada banco, dia a dia, pelas vendas do Alpha e pela taxa contratada.</p>
+    <!-- 04/12: tela nova "exceção primeiro": topo com 3 números, barra de filtros e arquivos, abas -->
+    <div class="ifp-nums topo" id="topo"></div>
+    <div class="card barra-f">
       <div class="filtros">
         <div><label for="fDe">De</label><input id="fDe" type="date"></div>
         <div><label for="fAte">Até</label><input id="fAte" type="date"></div>
-        <div><label for="fLoja">Loja</label><select id="fLoja"></select></div>
-        <div><button class="btn" style="width:100%" onclick="carregar()">Ver agenda</button></div>
+        <div><label>Lojas</label><details class="lojas" id="lojasBox"><summary id="lojasTxt">Todas as lojas</summary><div class="lojas-p" id="lojasP"></div></details></div>
+        <div><button class="btn" style="width:100%" onclick="carregar()">Ver</button></div>
       </div>
+      <div class="arq-bar"><label class="subir" for="extArq">📄 Escolher extratos (.ofx) e relatórios do iFood (.xlsx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label><span class="muted" id="arqResumo"></span></div>
+      <div id="sugPer"></div>
       <div id="prog" style="display:none"><p class="muted" id="progTxt" style="margin-top:10px"></p><div class="barra"><i id="progBar"></i></div></div>
     </div>
-    <div class="card" id="extCard">
-      <div class="tit">Conferir com o extrato</div>
-      <p class="muted">Escolha os extratos OFX baixados do banco (pode escolher vários de uma vez: Sicredi, Itaú, Santander e as contas do BTG) e, se tiver, os relatórios de conciliação do iFood (.xlsx, um por perfil). Tudo é lido só neste aparelho: nada é enviado nem guardado.</p>
-      <label class="subir" for="extArq">📄 Escolher extratos (.ofx) e relatórios do iFood (.xlsx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label>
-      <div id="extArqs"></div>
+    <div class="abas" role="tablist" id="abas">
+      <button role="tab" aria-selected="true" data-aba="pend">Pendências<span class="q" id="qPend" hidden></span></button>
+      <button role="tab" aria-selected="false" data-aba="cal">Calendário</button>
+      <button role="tab" aria-selected="false" data-aba="rec">A receber</button>
+      <button role="tab" aria-selected="false" data-aba="ifood">iFood</button>
+      <button role="tab" aria-selected="false" data-aba="aj">Ajustes</button>
     </div>
-    <div id="ifp"></div>
     <div id="msgs"></div>
-    <div id="res"></div>
-    <div class="card" id="admBox" style="display:none">
-      <div class="tit">Senha do financeiro (Duda)</div>
-      <p class="muted" id="finSit"></p>
-      <label for="finSenha">Nova senha</label>
-      <input id="finSenha" type="password" autocomplete="new-password">
-      <button class="btn sec" onclick="definirFin()">Salvar a senha do financeiro</button>
-      <p class="muted" id="finMsg" style="margin-top:8px"></p>
-    </div>
+    <section id="aba-pend"></section>
+    <section id="aba-cal" hidden></section>
+    <section id="aba-rec" hidden><div id="res"></div></section>
+    <section id="aba-ifood" hidden><div id="ifoodContas"></div><div id="ifp"></div></section>
+    <section id="aba-aj" hidden>
+      <div id="ajConteudo"></div>
+      <div class="card" id="extCard"><div class="tit">Arquivos carregados</div><p class="muted">Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.</p><div id="extArqs"></div></div>
+      <div class="card" id="admBox" style="display:none">
+        <div class="tit">Senha do financeiro (Duda)</div>
+        <p class="muted" id="finSit"></p>
+        <label for="finSenha">Nova senha</label>
+        <input id="finSenha" type="password" autocomplete="new-password">
+        <button class="btn sec" onclick="definirFin()">Salvar a senha do financeiro</button>
+        <p class="muted" id="finMsg" style="margin-top:8px"></p>
+      </div>
+    </section>
   </div>
 </main>
 <script>
@@ -216,18 +262,18 @@ async function iniciar(prim){
   if(!j||!j.ok){ document.getElementById('lgMsg').textContent=prim?((j&&j.erro)||'Senha inválida.'):''; try{ localStorage.removeItem('cn_chave'); }catch(e){} return false; }
   INFO=j; document.getElementById('login').style.display='none'; document.getElementById('app').style.display='block';
   document.getElementById('quem').innerHTML=({admin:'Admin',rosi:'Rosi',financeiro:'Financeiro'}[j.papel]||'')+(DEMO?' · <b>EXEMPLO</b>':'')+' · <a href="#" onclick="sair();return false" style="color:var(--gold)">Sair</a>';
-  const sel=document.getElementById('fLoja'); sel.innerHTML='<option value="todas">Todas as lojas</option>'+j.lojas.map(l=>'<option'+(l===j.piloto?' selected':'')+'>'+esc(l)+'</option>').join('');
+  lojasIniciar(j.lojas);
   const hoje=new Date(); document.getElementById('fDe').value=iso(hoje); const a=new Date(hoje); a.setDate(a.getDate()+6); document.getElementById('fAte').value=iso(a);
   if(j.papel==='admin'){ document.getElementById('admBox').style.display='block'; document.getElementById('finSit').textContent=j.finDefinida?'A senha do financeiro já está definida. Salvar outra troca a anterior.':'Ainda não tem senha do financeiro. Defina para a Duda entrar.'; }
   carregar(); extRestaurar(); return true;
 }
 async function carregar(){
-  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, loja=document.getElementById('fLoja').value;
+  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, lp=lojasParam();
   const prog=document.getElementById('prog'), bar=document.getElementById('progBar'), txt=document.getElementById('progTxt');
   document.getElementById('res').innerHTML=''; document.getElementById('msgs').innerHTML=''; prog.style.display='block'; bar.style.width='5%'; txt.textContent='Lendo as vendas no Alpha…';
   let j=null, total=0, voltas=0;
   try{
-    do{ j=await jsonp({action:'cncAgenda',chave:CHAVE,de:de,ate:ate,loja:loja});
+    do{ j=await jsonp(Object.assign({action:'cncAgenda',chave:CHAVE,de:de,ate:ate},lp));
       if(!j||!j.ok) break; voltas++; if(!total) total=j.faltam+j.lidosAgora.length;
       const feitos=Math.max(0,total-j.faltam); bar.style.width=Math.max(5,Math.round(feitos/Math.max(1,total)*100))+'%';
       txt.textContent=j.faltam>0?('Lendo as vendas no Alpha… faltam '+j.faltam+' dia(s). '+(INFO&&INFO.historico&&INFO.historico.gatilho?'O servidor também está lendo sozinho: pode fechar e voltar mais tarde.':'Na primeira vez demora mais; depois fica guardado.')):'Pronto.';
@@ -243,8 +289,8 @@ function desenhar(){
   (j.erros||[]).forEach(e=>m.push('<div class="erro">O Alpha não respondeu ('+esc(e)+'). A agenda mostra o que já estava guardado.</div>'));
   if(j.faltam>0) m.push('<div class="aviso">Ainda faltam '+j.faltam+' dia(s) de venda para ler. Toque em "Ver agenda" de novo.</div>');
   (j.avisos||[]).forEach(a=>m.push('<div class="aviso">'+esc(a)+'</div>'));
-  document.getElementById('msgs').innerHTML=m.join('');
-  let h=extConferenciaHtml();
+  document.getElementById('msgs').innerHTML='';
+  let h=m.length?'<div style="margin-bottom:10px">'+m.join('')+'</div>':'';
   const tot=j.dias.reduce((s,d)=>s+d.liquido,0);
   h+='<div class="card"><div class="tit">Por dia <span class="muted">· '+esc(j.loja==='todas'?'todas as lojas':j.loja)+' · líquido previsto '+rs(tot)+'</span></div>';
   if(!j.dias.length) h+='<p class="muted">Nada previsto para cair nesse período.</p>';
@@ -255,6 +301,9 @@ function desenhar(){
     +linhas.map(l=>'<tr><td>'+dataBR(l.previsto)+'</td><td>'+esc(l.banco)+(l.aConfirmar?'<span class="tag am">a confirmar</span>':'')+'</td><td>'+esc(l.loja)+'</td><td>'+esc(l.nome)+(l.estimado?'<span class="tag am">estimado</span>':'')+(l.semRegra?'<span class="tag vm">conferir</span>':'')
       +'</td><td class="n w">'+rs(l.bruto)+'</td><td class="n w">'+pc(l.taxa)+'</td><td class="n"><b>'+rs(l.liquido)+'</b></td><td class="muted w">'+l.diasVenda.map(d=>d.slice(8,10)+'/'+d.slice(5,7)).join(', ')+'</td></tr>').join('')
     +(linhas.length?'':'<tr><td colspan="8" class="muted">Nada nesse dia.</td></tr>')+'</table></div></div>';
+  document.getElementById('res').innerHTML=h;
+  // Ajustes (04/12): taxas, formas sem regra, vendas fora do banco e a conferência completa
+  h='';
   const dif=j.taxas.filter(t=>t.diferente);
   h+='<div class="card"><div class="tit">Taxa contratada × taxa no Alpha</div>'+(dif.length?'<p class="muted" style="margin-bottom:8px">Onde o Alpha está com outra taxa cadastrada. Vale conferir o contrato ou o cadastro no Alpha.</p>':'<p class="muted">Nenhuma diferença no período.</p>')
     +(j.taxas.length?'<div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Forma</th><th class="n">Contratada</th><th class="n">No Alpha</th><th></th></tr>'+j.taxas.map(t=>'<tr><td>'+esc(t.loja)+'</td><td>'+esc(t.nome)+'</td><td class="n">'+pc(t.contratada)+'</td><td class="n">'+pc(t.alpha)+'</td><td>'+(t.diferente?'<span class="tag vm">diferente</span>':'<span class="tag vd">igual</span>')+'</td></tr>').join('')+'</table></div>':'')+'</div>';
@@ -264,7 +313,9 @@ function desenhar(){
   if(j.foraDosBancos&&j.foraDosBancos.length){ const tot=j.foraDosBancos.reduce((a,f)=>a+f.bruto,0);
     h+='<details class="grp"><summary><div><div class="gn">Vendas que não passam pelo banco</div><div class="gv">Dinheiro, cortesia, convênio (desconto em folha) e reserva aplicativo (LeadsFood) · vendas de '+dataBR(j.de)+' a '+dataBR(j.ate)+'</div></div><div class="gd">'+rs(tot)+'</div></summary><div class="corpo"><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Forma</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
     +j.foraDosBancos.map(f=>'<tr><td>'+esc(f.loja)+'</td><td>'+esc(f.nome)+'</td><td class="n">'+f.qtd+'</td><td class="n">'+rs(f.bruto)+'</td></tr>').join('')+'</table></div></div></details>'; }
-  document.getElementById('res').innerHTML=h;
+  h+=extConferenciaHtml();
+  document.getElementById('ajConteudo').innerHTML=h;
+  telaNova();
 }
 // ── conferência com o extrato (conciliacao-extrato.js) ──
 // 02/12 noite: no celular (iPhone e Android) o "accept" com .ofx apaga os extratos na hora de escolher (o celular não conhece o tipo).
@@ -304,13 +355,13 @@ async function extLer(files){
   if(AG) desenhar();
 }
 // 03/12: a tela só SUGERE o período dos extratos (antes trocava sozinha e, misturando meses, ia para o mais antigo)
-function extUsarPeriodo(de,ate){ document.getElementById('fDe').value=de; document.getElementById('fAte').value=ate; document.getElementById('fLoja').value='todas'; carregar(); }
+function extUsarPeriodo(de,ate){ document.getElementById('fDe').value=de; document.getElementById('fAte').value=ate; carregar(); }
 function extSugestaoHtml(){
   const per=CNCX.periodo(EXT); if(!per.de) return '';
-  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value, loja=document.getElementById('fLoja').value;
-  if(per.de===de && per.ate===ate && loja==='todas') return '';
+  const de=document.getElementById('fDe').value, ate=document.getElementById('fAte').value;
+  if(per.de===de && per.ate===ate) return '';
   const br=d=>d.slice(8)+'/'+d.slice(5,7);
-  return '<div class="aviso" style="margin-top:10px">Os extratos vão de '+br(per.de)+' a '+br(per.ate)+'. A agenda está em '+(de?br(de):'?')+' a '+(ate?br(ate):'?')+(loja==='todas'?'':' ('+esc(loja)+')')+'. <button class="btn sec peq" onclick="extUsarPeriodo(\''+per.de+'\',\''+per.ate+'\')">Usar o período dos extratos</button></div>';
+  return '<div class="aviso" style="margin-top:10px">Os extratos vão de '+br(per.de)+' a '+br(per.ate)+'. A agenda está em '+(de?br(de):'?')+' a '+(ate?br(ate):'?')+'. <button class="btn sec peq" onclick="extUsarPeriodo(\''+per.de+'\',\''+per.ate+'\')">Usar o período dos extratos</button></div>';
 }
 function extTirar(i){ const a=EXT[i]; if(a) extIdbApagar(a.arquivo); EXT.splice(i,1); extArqsDesenhar(); if(AG) desenhar(); }
 // 03/12: lembra os arquivos SÓ neste aparelho (IndexedDB do navegador; nada vai para o servidor), por até 45 dias
@@ -334,7 +385,11 @@ function extArqsDesenhar(){
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
   const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
   box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ads'?'<b>Anúncios iFood</b> · '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · investido '+rs(a.investido)+(a.investido>0?' · ROAS '+String(a.roas).replace('.',',')+'x':' · sem anúncio no período'):a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
-    +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>'+extSugestaoHtml():'');
+    +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>':'<p class="muted">Nenhum arquivo carregado.</p>');
+  const nO=EXT.filter(a=>a.ok&&!a.tipo).length, nI=EXT.filter(a=>a.ok&&a.tipo==='ifood').length, nA=EXT.filter(a=>a.ok&&a.tipo==='ads').length, nE=EXT.filter(a=>!a.ok).length;
+  document.getElementById('arqResumo').innerHTML=EXT.length?(nO+' extrato(s) · '+nI+' relatório(s) do iFood · '+nA+' de anúncios'+(nE?' · <b style="color:var(--danger)">'+nE+' com problema (ver em Ajustes)</b>':'')):'';
+  document.getElementById('sugPer').innerHTML=extSugestaoHtml();
+  if(AG) telaNova();
 }
 const EXT_SIT={caiu:['vd','caiu'],diferenca:['vm','diferença'],pendente:['am','pendente'],sem_previsao:['az','sem previsão'],aguardando:['cz','ainda não chegou no extrato'],sem_extrato:['cz','sem extrato']};
 function extTag(s){ const x=EXT_SIT[s]||['cz',s]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; }
@@ -343,8 +398,7 @@ function nb(v){ return (Number(v)||0).toLocaleString('pt-BR',{minimumFractionDig
 function nbDif(v){ v=Number(v)||0; return (v>0?'+':v<0?'−':'')+nb(Math.abs(v)); }
 function extConferenciaHtml(){
   if(!EXT.length||!AG) return '';
-  if(AG.loja!=='todas') return '<div class="aviso">Para conferir com o extrato, escolha <b>Todas as lojas</b>: o banco recebe da rede toda junta.</div>';
-  const c=CNCX.conferir(AG,EXT,INFO.extrato); let h='<div class="card"><div class="tit">Conferência com o extrato <span class="muted">· '+dataBR(c.de)+' a '+dataBR(c.ate)+'</span></div>'
+  const c=confAtual(); if(!c) return ''; let h=lojasAvisoConf()+'<div class="card"><div class="tit">Conferência completa, banco por banco <span class="muted">· '+dataBR(c.de)+' a '+dataBR(c.ate)+'</span></div>'
     +'<p class="muted">Tinha que cair = vendas do Alpha menos a taxa contratada; no iFood com relatório, o que o próprio iFood diz que vai pagar. Valores em R$. Toque em cada linha para ver dia a dia.</p>';
   if(!c.grupos.length) h+='<p class="muted" style="margin-top:8px">Nada para conferir nesse período.</p>';
   c.grupos.forEach(g=>{
@@ -366,6 +420,119 @@ function extCompsHtml(c,naEnt){ const tot=Object.keys(c).reduce((s,k)=>s+c[k],0)
   return '<div class="tit" style="margin-top:12px;font-size:14px">Como o iFood chegou nesse valor <span class="muted">(repasses do período)</span></div><div class="tab-wrap"><table class="tab td">'
     +EXT_COMP.filter(x=>c[x[0]]).map(x=>'<tr><td>'+x[1]+'</td><td class="n">'+nbDif(c[x[0]])+'</td></tr>').join('')+'<tr><td><b>Repasse</b></td><td class="n"><b>'+nb(tot)+'</b></td></tr>'
     +(naEnt?'<tr><td>Pago na entrega, direto na loja <span class="muted">(dinheiro ou máquina da loja; não passa pelo banco do iFood)</span></td><td class="n">'+nb(naEnt)+'</td></tr><tr><td><b>Total recebido do iFood (repasse + na loja)</b></td><td class="n"><b>'+nb(tot+naEnt)+'</b></td></tr>':'')+'</table></div>'; }
+// ── tela nova (04/12): lojas, abas, topo, pendências, calendário e iFood ──
+let LOJAS_TODAS=[], LOJAS_SEL=[];
+function lojasIniciar(lista){
+  LOJAS_TODAS=lista.slice(); let salvo=null; try{ salvo=JSON.parse(localStorage.getItem('cn_lojas')||'null'); }catch(e){}
+  LOJAS_SEL=Array.isArray(salvo)&&salvo.length?salvo.filter(l=>LOJAS_TODAS.indexOf(l)>=0):LOJAS_TODAS.slice(); if(!LOJAS_SEL.length) LOJAS_SEL=LOJAS_TODAS.slice();
+  lojasDesenhar();
+}
+function lojasDesenhar(){
+  const p=document.getElementById('lojasP'); if(!p) return;
+  if(!servNovo()){ LOJAS_SEL=LOJAS_TODAS.slice(); p.innerHTML='<p class="muted" style="margin:4px">Para escolher lojas, cole o Conciliacao.gs novo no Apps Script.</p>'; document.getElementById('lojasTxt').textContent='Todas as lojas'; return; }
+  p.innerHTML='<div class="atal"><button class="btn sec peq" onclick="lojasAtalho(\'todas\')">Todas</button><button class="btn sec peq" onclick="lojasAtalho(\'semArauc\')">Sem Araucária</button><button class="btn sec peq" onclick="lojasAtalho(\'soArauc\')">Só Araucária</button></div>'
+    +LOJAS_TODAS.map(l=>'<label><input type="checkbox" value="'+esc(l)+'"'+(LOJAS_SEL.indexOf(l)>=0?' checked':'')+' onchange="lojasMarcar(this)">'+esc(l)+'</label>').join('');
+  document.getElementById('lojasTxt').textContent=lojasNome();
+}
+function lojasNome(){ const n=LOJAS_SEL.length; if(n===LOJAS_TODAS.length) return 'Todas as lojas'; if(n===LOJAS_TODAS.length-1&&LOJAS_SEL.indexOf('Araucária')<0) return 'Sem Araucária'; if(n===1) return LOJAS_SEL[0]==='Araucária'?'Só Araucária':LOJAS_SEL[0]; return n+' lojas'; }
+function lojasSalvar(){ try{ localStorage.setItem('cn_lojas',JSON.stringify(LOJAS_SEL)); }catch(e){} lojasDesenhar(); }
+function lojasAtalho(t){ LOJAS_SEL=t==='todas'?LOJAS_TODAS.slice():t==='semArauc'?LOJAS_TODAS.filter(l=>l!=='Araucária'):['Araucária']; LOJAS_MUDOU=true; lojasSalvar(); document.getElementById('lojasBox').open=false; }
+function lojasMarcar(el){ const l=el.value; if(el.checked){ if(LOJAS_SEL.indexOf(l)<0) LOJAS_SEL.push(l); } else LOJAS_SEL=LOJAS_SEL.filter(x=>x!==l); if(!LOJAS_SEL.length){ LOJAS_SEL=[l]; el.checked=true; } LOJAS_MUDOU=true; lojasSalvar(); }
+function servNovo(){ return !!(INFO&&INFO.explicacoes); }
+function lojasParam(){ if(!servNovo()) return {loja:'todas'}; return LOJAS_SEL.length===LOJAS_TODAS.length||!LOJAS_SEL.length?{loja:'todas'}:{lojas:LOJAS_SEL.join(',')}; }
+// atalhos "sem Araucária" e "só Araucária" conferem certo: a parte bancária da Araucária é separada (Robson, 04/12)
+function lojasAtalhoAtual(){ const n=LOJAS_SEL.length; return n===LOJAS_TODAS.length||(n===LOJAS_TODAS.length-1&&LOJAS_SEL.indexOf('Araucária')<0)||(n===1&&LOJAS_SEL[0]==='Araucária'); }
+function lojasAvisoConf(){ return lojasAtalhoAtual()?'':'<div class="aviso" style="margin-bottom:10px">Você escolheu '+esc(lojasNome())+'. Os bancos recebem o dinheiro de várias lojas juntas, então a conferência com o extrato só fecha com "Todas", "Sem Araucária" ou "Só Araucária".</div>'; }
+document.getElementById('abas').addEventListener('click',ev=>{ const b=ev.target.closest('[data-aba]'); if(!b) return;
+  document.querySelectorAll('#abas button').forEach(x=>x.setAttribute('aria-selected',x===b?'true':'false'));
+  ['pend','cal','rec','ifood','aj'].forEach(a=>document.getElementById('aba-'+a).hidden=a!==b.dataset.aba); });
+let LOJAS_MUDOU=false;
+document.addEventListener('click',ev=>{ const bx=document.getElementById('lojasBox'); if(bx&&bx.open&&!bx.contains(ev.target)) bx.open=false; });
+document.getElementById('lojasBox').addEventListener('toggle',ev=>{ if(!ev.target.open&&LOJAS_MUDOU){ LOJAS_MUDOU=false; carregar(); } });
+function confAtual(){ return EXT.some(a=>a.ok&&!a.tipo)&&AG?CNCX.conferir(AG,EXT,INFO.extrato):null; }
+function hTxt(s){ let h=0; s=String(s); for(let i=0;i<s.length;i++) h=(Math.imul(31,h)+s.charCodeAt(i))|0; return 'h'+(h>>>0).toString(36); }
+const MOTIVOS=['Antecipação da Cielo (desconto)','Depósito em lote (vários dias juntos)','Data diferente (cai em outro dia)','Tarifa do banco','Entre empresas do grupo','Lançamento errado no caixa','Ainda vai cair','Outro'];
+function expMes(){ return AG?AG.de.slice(0,7):''; }
+function expDe(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]; return L.find(x=>x.id===id&&x.mes===expMes()); }
+// lista de pendências: só o que não bateu (o que bateu fica no calendário)
+function pendItens(c){
+  const it=[];
+  if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca') return;
+      it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
+        d:dataBR(c.de)+' a '+dataBR(c.ate)+': caiu '+rs(Math.abs(g.dif))+(g.dif<0?' a menos':' a mais')+' do que tinha que cair ('+rs(g.esperado)+' × '+rs(g.caiu)+')',v:g.dif,g:g}); });
+    c.outros.forEach(o=>it.push({id:'out|'+o.banco+'|'+hTxt(o.texto),tipo:'outros:'+o.banco,cor:'am',t:'Entrada não reconhecida · '+o.banco,d:'"'+o.texto+'" · '+o.qtd+' vez(es)',v:o.valor,tt:'Entrada não reconhecida · '+o.banco})); }
+  (AG&&AG.semRegra||[]).forEach(x=>it.push({id:'sr|'+x.loja+'|'+x.formas.join('+'),tipo:x.naoUsa?'naousa':'semregra',cor:x.naoUsa?'vm':'am',
+    t:(x.naoUsa?'Forma que a Dina não usa mais':'Forma de pagamento sem regra')+' · '+x.loja,d:x.formas.join(', ')+' · '+x.qtd+' venda(s)'+(x.naoUsa?': conferir o lançamento no caixa':''),v:-x.bruto}));
+  return it;
+}
+let PEND_ABERTA='', DET_ABERTO='';
+function telaNova(){
+  const c=confAtual(), it=pendItens(c), abertos=it.filter(x=>!expDe(x.id)), feitos=it.filter(x=>expDe(x.id));
+  // topo
+  let ok=0, tot=0; if(c) c.grupos.forEach(g=>{ if(g.sit==='sem_extrato'||g.sit==='aguardando') return; tot++; if(g.sit==='caiu'||expDe('grp|'+g.id+'|'+c.de+'|'+c.ate)) ok++; });
+  const pct=tot?Math.round(ok/tot*100):0, dif=abertos.reduce((a,x)=>a+Math.abs(x.v||0),0);
+  document.getElementById('topo').innerHTML=(AG?'<div class="per">'+esc(lojasNome())+' · '+dataBR(AG.de)+' a '+dataBR(AG.ate)+'</div>':'')+'<div><div class="r">Conferido</div><div class="v">'+(c?pct+'%':'—')+'</div><div class="s">'+(c?ok+' de '+tot+' grupos de banco batem':'escolha os extratos para conferir')+'</div></div>'
+    +'<div><div class="r">Pendências</div><div class="v">'+abertos.length+'</div><div class="s">'+(feitos.length?feitos.length+' já explicada(s)':'&nbsp;')+'</div></div>'
+    +'<div><div class="r">Em diferença</div><div class="v">'+rs(dif)+'</div><div class="s">soma das pendências abertas</div></div>';
+  const q=document.getElementById('qPend'); q.textContent=abertos.length; q.hidden=!abertos.length;
+  // pendências
+  const linha=x=>{ const e=expDe(x.id);
+    return '<div class="pd"><i class="pt" style="background:var(--'+(e?'green':x.cor==='vm'?'danger':'yellow')+')"></i><div><div class="t">'+esc(x.t)+(e?'<span class="tag vd">explicado</span>':'')+'</div><div class="d">'+esc(x.d)+'</div>'
+      +(e?'<div class="d">'+esc(e.motivo)+(e.nota?' · '+esc(e.nota):'')+' · '+esc(e.quem)+' em '+esc(e.quando.slice(8,10)+'/'+e.quando.slice(5,7))+'</div>':'')+'</div><div class="val">'+(x.v<0?'− ':x.v>0?'+ ':'')+rs(Math.abs(x.v||0))+'</div>'
+      +'<div class="ac">'+(e?'<button class="btn sec peq" onclick="expDesfazer(\''+esc(x.id)+'\')">Desfazer</button>':(servNovo()?'<button class="btn peq" onclick="PEND_ABERTA=PEND_ABERTA===\''+esc(x.id)+'\'?\'\':\''+esc(x.id)+'\';telaNova()">Explicar</button>':''))
+      +(x.g?'<button class="btn sec peq" onclick="DET_ABERTO=DET_ABERTO===\''+esc(x.id)+'\'?\'\':\''+esc(x.id)+'\';telaNova()">'+(DET_ABERTO===x.id?'Fechar detalhe':'Ver detalhe')+'</button>':'')+'</div>'
+      +(PEND_ABERTA===x.id&&!e?expForm(x):'')+(DET_ABERTO===x.id&&x.g?'<div class="det">'+grupoDiasHtml(x.g)+'</div>':'')+'</div>'; };
+  let h='<div class="card"><div class="tit">O que precisa de você</div><p class="muted" style="margin:0 0 6px">Só aparece o que não bateu. O que bateu fica no calendário. Explicou, sai da lista.</p>';
+  if(!AG) h+='<p class="muted">Carregando a agenda…</p>';
+  else if(!c&&!abertos.length) h+='<p class="muted">Escolha os extratos (.ofx) na barra de cima para conferir com os bancos.</p>';
+  else h+=abertos.length?abertos.map(linha).join(''):'<p class="muted">Tudo conferido. Nada para resolver.</p>';
+  if(abertos.length&&!servNovo()) h+='<div class="aviso" style="margin-top:8px">Para explicar as pendências, cole o Conciliacao.gs novo no Apps Script.</div>';
+  h+='</div>'+(feitos.length?'<div class="card"><div class="tit">Explicados</div>'+feitos.map(linha).join('')+'</div>':'');
+  document.getElementById('aba-pend').innerHTML=lojasAvisoConf()+h;
+  calDesenhar(c);
+  // iFood: contas do BTG (conferência) + painel
+  const gIf=c?c.grupos.filter(g=>/^if/.test(g.id)):[];
+  document.getElementById('ifoodContas').innerHTML=gIf.length?'<div class="card"><div class="tit">Contas do iFood no banco</div>'+gIf.map(g=>grupoDetalhesHtml(g)).join('')+'</div>':'';
+}
+function expForm(x){ const sug=(INFO.explicacoes&&INFO.explicacoes.sugestao||{})[x.tipo]||'';
+  return '<div class="fm"><label for="expM">Motivo</label><select id="expM">'+MOTIVOS.map(m=>'<option'+(m===sug?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>'
+    +(sug?'<div class="d">Sugestão pelo que já foi explicado antes: <b>'+esc(sug)+'</b></div>':'')
+    +'<label for="expN">Nota (opcional)</label><input id="expN" maxlength="300" placeholder="Ex.: conferido com o relatório da Cielo">'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn peq" onclick="expSalvar(\''+esc(x.id)+'\')">Salvar explicação</button><button class="btn sec peq" onclick="PEND_ABERTA=\'\';telaNova()">Cancelar</button></div><div class="d" id="expMsg"></div></div>'; }
+async function expSalvar(id){
+  const x=pendItens(confAtual()).find(i=>i.id===id); if(!x) return; const msg=document.getElementById('expMsg'); if(msg) msg.textContent='Salvando…';
+  try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:id,mes:expMes(),tipo:x.tipo,titulo:x.tt||x.t,valor:x.v||0,motivo:document.getElementById('expM').value,nota:document.getElementById('expN').value},30000);
+    if(!j||!j.ok){ if(msg) msg.textContent=(j&&j.erro)||'Não salvou.'; return; } INFO.explicacoes=j.explicacoes; PEND_ABERTA=''; telaNova(); }
+  catch(e){ if(msg) msg.textContent='Sem conexão. Tente de novo.'; } }
+async function expDesfazer(id){ try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:id,mes:expMes(),desfazer:'1'},30000); if(j&&j.ok){ INFO.explicacoes=j.explicacoes; telaNova(); } }catch(e){} }
+function grupoDiasHtml(g){
+  return (g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')+'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
+    +g.dias.map(d=>'<tr class="s-'+d.sit+'"><td>'+d.dia.slice(8)+'/'+d.dia.slice(5,7)+' '+extTag(d.sit)+'</td><td class="n">'+nb(d.esperado)+'</td><td class="n">'+nb(d.caiu)+'</td><td class="n">'+nbDif(d.dif)+'</td>'+(g.acumulado?'<td class="n">'+nbDif(d.acumulado)+'</td>':'')+'</tr>').join('')+'</table></div>'
+    +(g.comps?extCompsHtml(g.comps,g.naEntrega):''); }
+function grupoDetalhesHtml(g){
+  return '<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+(g.naEntrega?' · pago na entrega, direto na loja: '+rs(g.naEntrega):'')+'</div></div>'
+    +'<div class="gd">'+extDif(g.dif)+'<br>'+extTag(g.sit)+'</div></summary><div class="corpo">'+grupoDiasHtml(g)+'</div></details>'; }
+// calendário: uma bolinha por banco em cada dia (pior situação dos grupos daquele banco)
+let CAL_DIA='';
+function calDesenhar(c){
+  const el=document.getElementById('aba-cal'); if(!AG){ el.innerHTML=''; return; }
+  if(!c){ el.innerHTML='<div class="card"><div class="tit">Calendário</div><p class="muted">Escolha os extratos (.ofx) para ver o mês dia a dia.</p></div>'; return; }
+  const bancos=[], m={}, rk={ok:0,nao:1,am:2,vm:3}, cor={ok:'var(--green)',am:'var(--yellow)',vm:'var(--danger)',nao:'var(--border)'};
+  c.grupos.forEach(g=>{ if(g.id==='sem_grupo') return; if(bancos.indexOf(g.banco)<0) bancos.push(g.banco); const exp=!!expDe('grp|'+g.id+'|'+c.de+'|'+c.ate);
+    g.dias.forEach(d=>{ const st=d.sit==='caiu'?'ok':(d.sit==='aguardando'||d.sit==='sem_extrato')?'nao':exp?'ok':(d.sit==='diferenca'&&Math.abs(d.dif)<=Math.max(50,Math.abs(d.esperado)*0.05))?'am':'vm';
+      const k=d.dia+'|'+g.banco; if(!(k in m)||rk[st]>rk[m[k]]) m[k]=st; }); });
+  const [y,mo]=AG.de.split('-').map(Number), ini=new Date(y,mo-1,1), nd=new Date(y,mo,0).getDate();
+  let h='<div class="card"><div class="tit">'+['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][mo-1]+', dia a dia</div>'
+    +'<div class="ifp-leg" style="margin:0 0 10px"><span>🟢 bateu</span><span>🟡 diferença pequena</span><span>🔴 não bateu</span><span>⚪ ainda não chegou ou sem extrato</span><span>Bolinhas na ordem: '+bancos.map(esc).join(', ')+'</span></div><div class="cal">'
+    +SEM.map(x=>'<div class="sem">'+x+'</div>').join('')+'<div></div>'.repeat(ini.getDay());
+  for(let d=1;d<=nd;d++){ const dd=y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'), bols=bancos.map(b=>m[dd+'|'+b]?'<i title="'+esc(b)+'" style="background:'+cor[m[dd+'|'+b]]+'"></i>':'').join('');
+    h+='<button class="cd'+(CAL_DIA===dd?' sel':'')+'"'+(bols?' onclick="CAL_DIA=CAL_DIA===\''+dd+'\'?\'\':\''+dd+'\';calDesenhar(confAtual())"':' disabled')+'><b>'+d+'</b><span class="bols">'+bols+'</span></button>'; }
+  h+='</div>';
+  if(CAL_DIA){ const linhas=[]; c.grupos.forEach(g=>{ if(g.id==='sem_grupo') return; const x=g.dias.find(d=>d.dia===CAL_DIA); if(x) linhas.push([g,x]); });
+    h+='<div class="tit" style="margin-top:14px;font-size:15px">'+dataBR(CAL_DIA)+'</div>'
+      +linhas.map(([g,x])=>'<div class="pd" style="grid-template-columns:1fr auto"><div><div class="t">'+esc(g.banco)+' · '+esc(g.nome)+'</div><div class="d">tinha que cair '+rs(x.esperado)+' · caiu '+rs(x.caiu)+' · diferença '+extDif(x.dif)+'</div></div><div>'+extTag(x.sit)+'</div></div>').join(''); }
+  el.innerHTML=lojasAvisoConf()+h+'</div>';
+}
 // ── painel do iFood: custo e investimento (03/12; números só dos relatórios carregados) ──
 let IFP_MES='', IFP_CMV=(function(){ try{ return Number(localStorage.getItem('cn_cmv'))||38; }catch(e){ return 38; } })();
 const IFP_COR={verde:['vd','até 5%'],amarelo:['am','5% a 8%'],vermelho:['vm','8% a 11%'],acima:['ac','acima do limite (11%)']};
@@ -385,7 +552,7 @@ function ifpMotivo(L){
 function ifpDesenhar(){
   const box=document.getElementById('ifp'); if(!box) return;
   const cfg=(INFO&&INFO.extrato&&INFO.extrato.ifood)||null;
-  const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES):null;
+  const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES,LOJAS_SEL.length===LOJAS_TODAS.length?null:LOJAS_SEL):null;
   if(!P){ box.innerHTML=''; return; }
   IFP_MES=P.mes; const T=P.tot, cor=c=>{ const x=IFP_COR[c]||['cz',c]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; };
   const maxS=Math.max(1,...P.ranking.map(L=>Math.abs(L.sobra)));
@@ -432,9 +599,12 @@ async function definirFin(){ const s=document.getElementById('finSenha').value.t
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
 
 // ── exemplo (?demo=1): números inventados, só para ver a tela ──
+const DEMO_EXP={lista:[],sugestao:{}};
 function demo(p){
-  if(p.action==='cncEntrar') return {ok:true,papel:'admin',piloto:'Isaac',finDefinida:false,lojas:['Isaac','Água Verde','Araucária','Campo Largo','Capão Raso','Colombo','Expressa','Fazenda Rio Grande','São José dos Pinhais','Uberaba']};
+  if(p.action==='cncEntrar') return {ok:true,papel:'admin',piloto:'Isaac',finDefinida:false,explicacoes:JSON.parse(JSON.stringify(DEMO_EXP)),lojas:['Isaac','Água Verde','Araucária','Campo Largo','Capão Raso','Colombo','Expressa','Fazenda Rio Grande','São José dos Pinhais','Uberaba']};
   if(p.action==='cncSenhaFin') return {ok:true};
+  if(p.action==='cncExplicar'){ const L=DEMO_EXP.lista.filter(x=>!(x.id===p.id&&x.mes===p.mes)); if(!p.desfazer){ L.push({id:p.id,mes:p.mes,tipo:p.tipo,titulo:p.titulo,valor:+p.valor,motivo:p.motivo,nota:p.nota||'',quem:'Admin',quando:new Date().toISOString(),situacao:'explicada'}); DEMO_EXP.sugestao[p.tipo]=p.motivo; } DEMO_EXP.lista=L; return {ok:true,explicacoes:JSON.parse(JSON.stringify(DEMO_EXP))}; }
+  if(p.lojas) p.loja=p.lojas.split(',')[0];
   const regras=[['pix','Pix','Sicredi',0.49,0],['debito','Visa/Master débito','Sicredi',0.57,1],['credito','Visa/Master crédito','Sicredi',1.77,31],['elo_credito','Elo crédito','Sicredi',2.39,31],['alelo_ref','Alelo refeição','Itaú',3.5,30],['sodexo_ref','Sodexo/Pluxee refeição','Santander',3.5,28],['ifood_entrega','iFood (entrega do iFood)','BTG',20.6,30]];
   const linhas=[], dias={}; const d0=new Date(p.de+'T12:00:00'), d1=new Date(p.ate+'T12:00:00');
   for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ if(d.getDay()===0||d.getDay()===6) continue; const di=iso(d);
@@ -443,7 +613,7 @@ function demo(p){
       const x=dias[di]||(dias[di]={dia:di,bruto:0,liquido:0,bancos:{}}); x.bruto+=bruto; x.liquido+=liq; const b=x.bancos[r[2]]||(x.bancos[r[2]]={bruto:0,liquido:0}); b.bruto+=bruto; b.liquido+=liq; }); }
   return {ok:true,de:p.de,ate:p.ate,loja:p.loja,faltam:0,lidosAgora:[],erros:[],dias:Object.keys(dias).sort().map(k=>dias[k]),linhas:linhas,
     taxas:[{loja:'Isaac',nome:'Visa/Master crédito',contratada:1.77,alpha:1.99,diferente:true},{loja:'Isaac',nome:'Visa/Master débito',contratada:0.57,alpha:0.57,diferente:false}],
-    semRegra:[{loja:'Isaac',formas:['Cheque'],qtd:1,bruto:85}],avisos:['Feriados ainda não entram no prazo: dia de feriado o depósito costuma passar para o próximo dia útil.','iFood é estimado (comissão + taxa do pagamento online); o repasse real vem no extrato do BTG.']};
+    semRegra:[{loja:'Isaac',formas:['Cheque'],qtd:1,bruto:85},{loja:'Isaac',formas:['PICPAY'],qtd:2,bruto:120,naoUsa:true}],avisos:['Feriados ainda não entram no prazo: dia de feriado o depósito costuma passar para o próximo dia útil.','iFood é estimado (comissão + taxa do pagamento online); o repasse real vem no extrato do BTG.']};
 }
 if(CHAVE||DEMO) iniciar(false);
 </script>

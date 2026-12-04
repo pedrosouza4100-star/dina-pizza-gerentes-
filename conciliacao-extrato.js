@@ -170,13 +170,13 @@
   // ── painel do iFood: custo, investimento, anúncios e ranking (só com os relatórios carregados) ──
   // limites combinados com o Robson (03/12): investimento (anúncios + promoção paga pela loja) ÷ vendas: verde até 5%, amarelo até 8%, vermelho até 11%, acima = acima do limite
   function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
-  function painelIfood(arquivos, cfg, cmvPct, mes) {
+  function painelIfood(arquivos, cfg, cmvPct, mes, lojasFiltro) {
     const perfis = (cfg && cfg.perfis) || {}, rels = {}, meses = {};
     arquivos.forEach(function (a) { if (a.ok && a.tipo === 'ifood' && a.resumo && a.competencia) { meses[a.competencia] = 1; rels[a.perfil + '|' + a.competencia] = a; } });
     const lista = Object.keys(meses).sort(); if (!lista.length) return null;
     if (!mes || !meses[mes]) mes = lista[lista.length - 1];
     const cmv = (Number(cmvPct) || 0) / 100, porPerfil = {};
-    Object.keys(rels).forEach(function (k) { const a = rels[k]; if (a.competencia !== mes) return; porPerfil[a.perfil] = a; });
+    Object.keys(rels).forEach(function (k) { const a = rels[k]; if (a.competencia !== mes) return; if (lojasFiltro && lojasFiltro.length && lojasFiltro.indexOf(a.loja) < 0) return; porPerfil[a.perfil] = a; }); // 04/12: filtro de lojas
     // anúncios: o relatório de anúncios é ligado ao perfil cujo gasto com anúncios (relatório do iFood) é igual ao "Total investido"; sem igual exato = escolher
     const ads = [], adsSem = [], vistosAds = {};
     arquivos.forEach(function (a) {
@@ -186,6 +186,7 @@
       if (!(a.investido > 0)) { adsSem.push(a); return; }
       let p = a.perfilEscolhido || '';
       if (!p) { const iguais = Object.keys(porPerfil).filter(function (q) { return Math.abs(-porPerfil[q].resumo.anuncios - a.investido) < 0.01; }); if (iguais.length === 1) p = iguais[0]; }
+      if (!p && lojasFiltro && lojasFiltro.length) { const fora = Object.keys(rels).some(function (k) { const r = rels[k]; return r.competencia === mes && lojasFiltro.indexOf(r.loja) < 0 && Math.abs(-r.resumo.anuncios - a.investido) < 0.01; }); if (fora) return; }
       ads.push({ a: a, perfil: p });
     });
     const lojas = {}, linhasAds = [];
@@ -218,7 +219,7 @@
     const pt = function (v) { return tot.vendas ? Math.round(v / tot.vendas * 1000) / 10 : 0; };
     tot.custoPct = pt(tot.custo); tot.investPct = pt(tot.invest); tot.corInvest = corInvest(tot.investPct); tot.sobra = Math.round((100 - cmv * 100 - tot.custoPct) * 10) / 10;
     tot.parteIfood = (tot.ifood + tot.invest) ? Math.round(tot.ifood / (tot.ifood + tot.invest) * 100) : 0;
-    const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p]; }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
+    const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p] && !(lojasFiltro && lojasFiltro.length && lojasFiltro.indexOf(perfis[p].loja) < 0); }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
     const semAds = Object.keys(porPerfil).filter(function (p) { return porPerfil[p].resumo.anuncios < 0 && !linhasAds.some(function (x) { return x.perfil === p; }); }).map(function (p) { return p + ' (' + porPerfil[p].loja + ')'; });
     return { mes: mes, meses: lista, cmv: cmvPct, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
       adsNaoLigados: ads.filter(function (x) { return !x.perfil; }).map(function (x) { return x.a; }), adsZerados: adsSem.length, semRelatorio: semRel, semAnuncio: semAds };
