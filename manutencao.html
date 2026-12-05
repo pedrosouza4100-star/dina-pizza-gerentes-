@@ -375,14 +375,17 @@ async function estNotaConfirmar(){
 function renderEstoque(){
   estNotaRender();
   const R=D.reposicao, g=guardar(document.getElementById('estItens'));
-  document.getElementById('estItens').innerHTML=R.itens.map(i=>'<div class="item'+(i.saldo<=i.minimo?' atr':'')+'"><div class="it-top"><span>'+esc(i.nome)+'</span><span class="tag '+(i.saldo<=i.minimo?'t-red':'t-ok')+'">saldo '+i.saldo+' · mínimo '+i.minimo+'</span></div><div class="acoes"><div><label>Entrada (comprou)</label><input type="number" id="ent_'+i.id+'" min="1" style="width:110px"></div><button class="btn ok peq" onclick="entrada(\''+i.id+'\')">Lançar entrada</button></div></div>').join('');
+  document.getElementById('estItens').innerHTML=R.itens.map(i=>'<div class="item'+(i.saldo<=i.minimo?' atr':'')+'"><div class="it-top"><span>'+esc(i.nome)+'</span><span class="tag '+(i.saldo<=i.minimo?'t-red':'t-ok')+'">saldo '+i.saldo+' · mínimo '+i.minimo+'</span></div><div class="acoes"><div><label>Entrada (comprou)</label><input type="number" id="ent_'+i.id+'" min="1" style="width:110px"></div><button class="btn ok peq" onclick="entrada(\''+i.id+'\',this)">Lançar entrada</button></div></div>').join('');
   repor(g);
   const p=R.pedidos; document.getElementById('estPed').innerHTML=p.length?p.map(x=>'<div class="item'+(x.situacao==='pedido'?' amar':'')+'"><div class="it-top"><span>'+esc(x.unidade)+' · '+x.qtd+'× '+esc(x.itemNome)+'</span><span class="tag '+(x.situacao==='entregue'?'t-ok':'t-am')+'">'+esc(x.situacao)+'</span></div><div class="linha muted">'+esc(x.quando)+' · '+esc(x.quem)+(x.obs?' · '+esc(x.obs):'')+'</div>'
-    +(x.situacao==='pedido'?'<button class="btn ok peq" onclick="repAcao(\''+x.id+'\',\'entregue\')">✅ Entregue</button> <button class="btn sec peq" onclick="repAcao(\''+x.id+'\',\'cancelar\')">Cancelar</button>':'')+'</div>').join(''):'—';
+    +(x.situacao==='pedido'?'<button class="btn ok peq" onclick="repAcao(\''+x.id+'\',\'entregue\',this)">✅ Entregue</button> <button class="btn sec peq" onclick="repAcao(\''+x.id+'\',\'cancelar\',this)">Cancelar</button>':'')+'</div>').join(''):'—';
   const n=p.filter(x=>x.situacao==='pedido').length, ne=document.getElementById('n_est'); if(ne){ ne.textContent=n; ne.style.display=n?'':'none'; }
 }
-async function entrada(it){ const q=Number(document.getElementById('ent_'+it).value); if(!q) return toast('Digite a quantidade.'); try{ const r=await post({action:'manutReposicao',acao:'entrada',item:it,qtd:q}); toast(r.ok?'Saldo agora: '+r.saldo:'⚠️ '+(r.erro||'Não salvou.')); document.getElementById('ent_'+it).value=''; }catch(e){ toast('⚠️ Sem conexão.'); } carregar(false); }
-async function repAcao(id,acao){ try{ const r=await post({action:'manutReposicao',acao,id}); toast(r.ok?(acao==='entregue'?'✅ Entregue. Saldo: '+r.saldo+'. Faça a transferência no Alpha.':'Cancelado.'):'⚠️ '+(r.erro||'Não salvou.')); }catch(e){ toast('⚠️ Sem conexão.'); } carregar(false); }
+// 05/12/2026: 1 toque só — o botão apaga e mostra "…" até o servidor responder (o Robson lançou 15 duas vezes e ficou 30)
+let _repOcupado=false;
+function repTrava(b,txt){ _repOcupado=true; if(b){ b.disabled=true; b.dataset.txt=b.textContent; b.textContent=txt; } }
+async function entrada(it,b){ if(_repOcupado) return; const q=Number(document.getElementById('ent_'+it).value); if(!q) return toast('Digite a quantidade.'); repTrava(b,'Lançando…'); try{ const r=await post({action:'manutReposicao',acao:'entrada',item:it,qtd:q}); toast(r.ok?'Saldo agora: '+r.saldo:'⚠️ '+(r.erro||'Não salvou.')); document.getElementById('ent_'+it).value=''; }catch(e){ toast('⚠️ Sem conexão. Confira o saldo antes de lançar de novo.'); } _repOcupado=false; carregar(false); }
+async function repAcao(id,acao,b){ if(_repOcupado) return; repTrava(b,acao==='entregue'?'Salvando…':'Cancelando…'); try{ const r=await post({action:'manutReposicao',acao,id}); toast(r.ok?(acao==='entregue'?'✅ Entregue. Saldo: '+r.saldo+'. Faça a transferência no Alpha.':'Cancelado.'):'⚠️ '+(r.erro||'Não salvou.')); }catch(e){ toast('⚠️ Sem conexão.'); } _repOcupado=false; carregar(false); }
 
 // ---------- quem é ----------
 (function(){
