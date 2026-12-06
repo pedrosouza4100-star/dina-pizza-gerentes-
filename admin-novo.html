@@ -680,7 +680,8 @@ function excecao(id,decisao,horas){ let motivo=''; if(decisao==='recusar'){ moti
   acao(()=>post({action:'excDecidir',id,decisao,horas:horas||'',motivo,quem:'Robson (Admin)',chave:S.hash}),decisao==='aprovar'?'Autorizado.':'Não autorizado.'); }
 function hfFora(id,decisao){ const motivo=decisao==='recusar'?(prompt('Motivo (opcional)')||''):''; acao(()=>post({action:'hfForaDecidir',id,decisao,motivo,quem:'Robson'}),decisao==='aprovar'?'Compra autorizada.':'Compra não autorizada.'); }
 async function chlDecidir(tipo,id,decisao,extra){ let resposta='';
-  if(decisao==='recusar'){ resposta=prompt(tipo==='tirar'?'Por que o item continua? (quem pediu vê esta resposta)':'Por que não vai para todas as lojas? (quem sugeriu vê)')||''; if(resposta.trim().length<5) return; }
+  // 06/12/2026: frase pronta (o Robson só confirma; pode mudar). A recusa é final: o gerente não pode pedir de novo.
+  if(decisao==='recusar'){ const r=prompt('Resposta para o gerente (ele vê no placar e não pode pedir de novo):','Não foi aceito pela diretoria. Por favor, na reunião presencial, explique o que exatamente você está querendo.'); if(r==null) return; resposta=r.trim(); if(resposta.length<5){ toast('Escreva a resposta (mínimo 5 letras).',true); return; } }
   else if(tipo==='tirar'&&!confirm('Tirar este item do checklist desta loja?')) return;
   acao(()=>post(Object.assign({action:'chkLjDecidir',tipo,id,decisao,resposta},extra||{})),decisao==='aprovar'?(tipo==='tirar'?'Item tirado desta loja.':'Item incluído em todas as lojas.'):'Resposta enviada ao gerente.'); }
 function chlAprovarSug(id,orig){ const CLs=(S.hoje&&S.hoje.chkLj)||{}, secs=(orig==='gdi'?CLs.gdiSecoes:CLs.secoes)||[];

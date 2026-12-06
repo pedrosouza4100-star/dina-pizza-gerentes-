@@ -165,6 +165,7 @@
 .chk-item-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);}
 .chl-link{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px 0}
 .chl-info{font-size:12px;color:var(--muted);background:var(--surface);border-radius:8px;padding:6px 9px;margin:4px 0}
+.chl-info.chl-recusa{color:var(--d-t-err,#ff8a80);border:1px solid rgba(229,57,53,.4)}
 .chl-firme{background:var(--d-red-soft);border:1px solid var(--d-danger);color:var(--d-t-err);border-radius:10px;padding:10px 12px;font-size:.85rem;line-height:1.4;margin-bottom:8px}
 .chl-form{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;margin:6px 0;display:flex;flex-direction:column;gap:8px;font-size:13px}
 .chl-form textarea{width:100%;min-height:60px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px;font:inherit}
@@ -3111,13 +3112,31 @@ function renderItensChecklist(){
 // e o bloco "Itens da minha loja" no fim (até 5 itens extras com foto, valem a partir de amanhã; ⭐ sugerir para todas as lojas).
 let CHL={on:false,est:null,tirar:null,novo:null};
 async function chlLigado(){ try{ const rc=await chkRecursos(); CHL.on=rc.includes('chkLojaAprende'); }catch(e){ CHL.on=false; } return CHL.on; }
-async function chlCarregar(){ if(!CHL.on) return; try{ const r=await chkJsonp({action:'chkLjEstado',unidade:unidadeAtual,senha:pvSenha()},15000); if(r&&r.ok) CHL.est=r; }catch(e){} if(chkItensData.length) renderItensChecklist(); }
+async function chlCarregar(){ if(!CHL.on) return; try{ const r=await chkJsonp({action:'chkLjEstado',unidade:unidadeAtual,senha:pvSenha()},15000); if(r&&r.ok) CHL.est=r; }catch(e){} if(chkItensData.length) renderItensChecklist(); chlAvisoRecusa(); }
+// 06/12/2026 (Robson): o gerente fica sabendo, no placar, do que a diretoria recusou (1 vez por recusa, "Entendi")
+function chlVistoChave(id){ return (MODO_TESTE?'dinateste_':'dina_')+'chlrec_'+unidadeAtual+'_'+id; }
+function chlAvisoRecusa(){
+  const est=CHL.est; if(!est||document.getElementById('chlRecOverlay')) return;
+  const lista=[]; (est.pedidos||[]).forEach(p=>{ if(p.situacao==='recusado') lista.push({id:'t'+p.id,txt:'Tirar o item "'+p.itemTexto+'" do checklist',resp:p.resposta}); });
+  (est.itens||[]).forEach(x=>{ if(x.sugerido==='recusado') lista.push({id:'s'+x.id,txt:'Colocar "'+x.texto+'" no checklist de todas as lojas',resp:x.decisao}); });
+  const novos=lista.filter(x=>{ try{ return !localStorage.getItem(chlVistoChave(x.id)); }catch(e){ return false; } }); if(!novos.length) return;
+  const ov=document.createElement('div'); ov.id='chlRecOverlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:18px';
+  ov.innerHTML='<div style="background:var(--card,#161b22);color:var(--text,#fff);border:1px solid rgba(229,57,53,.5);border-radius:14px;max-width:440px;width:100%;max-height:85vh;overflow:auto;padding:18px">'
+    +'<div style="font-size:1.05rem;font-weight:700;margin-bottom:8px">❌ Pedido do checklist não aceito</div>'
+    +novos.map(x=>'<div style="margin:10px 0;padding:10px;border-radius:10px;background:var(--surface,rgba(255,255,255,.05))"><div style="font-size:.85rem;color:var(--muted)">Você pediu:</div><div style="font-weight:600">'+escChk(x.txt)+'</div><div style="margin-top:6px">'+escChk(x.resp||est.msgRecusa||'Não foi aceito pela diretoria.')+'</div></div>').join('')
+    +'<button type="button" id="chlRecOk" style="width:100%;margin-top:8px;padding:13px;border:0;border-radius:10px;background:var(--red,#e53935);color:#fff;font-weight:700;font-size:1rem">Entendi</button></div>';
+  document.body.appendChild(ov);
+  document.getElementById('chlRecOk').onclick=()=>{ novos.forEach(x=>{ try{ localStorage.setItem(chlVistoChave(x.id),String(Date.now())); }catch(e){} }); ov.remove(); try{ logProva('CHECKLIST_RECUSA_VISTA',novos.map(x=>x.txt).join(' | ')); }catch(e){} };
+}
 function chlTirarHtml(it){
   if(!CHL.on) return ''; const id=String(it.id); if(/^lj_/.test(id)) return '';
   const rec=CHL.est&&(CHL.est.pedidos||[]).find(p=>String(p.itemId)===id&&p.situacao==='recusado');
   if(it.tirarPedido) return '<div class="chl-info">⏳ Você pediu para tirar este item da loja. Ele está sendo analisado pela gestão. Continue respondendo até a aprovação.</div>';
   if(CHL.tirar===id) return '<div class="chl-form"><div class="chl-firme">⚠️ <b>ATENÇÃO: este pedido vai ser analisado pela gestão.</b><br>Descreva com detalhes por que este item não faz parte da sua loja (o que a loja não tem ou por que não se aplica). Pedido sem motivo claro será recusado. Até a aprovação, o item continua obrigatório e continua sendo cobrado.</div><b>Motivo:</b><textarea id="chlMotivo" placeholder="Descreva o motivo com detalhes (mínimo 30 letras)."></textarea><div class="chl-acoes"><button type="button" class="chl-btn pri" onclick="chlEnviarTirar(\''+id+'\')">Enviar pedido</button><button type="button" class="chl-btn" onclick="CHL.tirar=null;renderItensChecklist()">Cancelar</button></div></div>';
-  return (rec?'<div class="chl-info">✋ O Robson manteve este item: '+escChk(rec.resposta)+'</div>':'')+'<button type="button" class="chl-link" onclick="CHL.tirar=\''+id+'\';renderItensChecklist()">Não faz parte da minha loja</button>';
+  // 06/12/2026: recusado é final — some o botão de pedir de novo (servidor 2026-12-06-a também recusa)
+  if(rec) return '<div class="chl-info chl-recusa">❌ <b>Não foi aceito pela diretoria.</b> '+escChk(rec.resposta||'')+'</div>';
+  return '<button type="button" class="chl-link" onclick="CHL.tirar=\''+id+'\';renderItensChecklist()">Não faz parte da minha loja</button>';
 }
 async function chlEnviarTirar(id){
   const m=(document.getElementById('chlMotivo')||{}).value||''; if(m.trim().length<30){ alert('Descreva o motivo com detalhes (mínimo 30 letras). O pedido vai ser analisado pela gestão.'); return; }
@@ -3131,7 +3150,7 @@ function chlBlocoHtml(){
   if(!CHL.on) return '';
   const est=CHL.est||{itens:[],limite:5}, meus=(est.itens||[]).filter(x=>x.situacao==='ativo'), lim=est.limite||5;
   let h='<div class="chl-bloco"><div class="chl-tit">📌 Itens da minha loja <span>'+meus.length+' de '+lim+'</span></div><div class="chl-sub">Algo que só a sua loja precisa conferir? Crie aqui. Entra no seu checklist a partir de amanhã. Com a ⭐ você sugere para o checklist de todas as lojas (o Robson decide).</div>';
-  meus.forEach(x=>{ h+='<div class="chl-meu"><div><b>'+escChk(x.texto)+'</b><small>'+(x.turno==='fechamento'?'Fechamento':'Abertura')+(x.valeAmanha?' · vale a partir de amanhã':'')+(x.sugerido==='pendente'?' · ⭐ sugerido, esperando o Robson':x.sugerido==='recusado'?' · ⭐ não aprovado para todas: '+escChk(x.decisao):'')+'</small></div><div class="chl-acoes">'+(x.sugerido?'':'<button type="button" class="chl-btn" onclick="chlSugerir(\''+x.id+'\')">⭐ Sugerir</button>')+'<button type="button" class="chl-btn" onclick="chlRemover(\''+x.id+'\')">Tirar</button></div></div>'; });
+  meus.forEach(x=>{ h+='<div class="chl-meu"><div><b>'+escChk(x.texto)+'</b><small>'+(x.turno==='fechamento'?'Fechamento':'Abertura')+(x.valeAmanha?' · vale a partir de amanhã':'')+(x.sugerido==='pendente'?' · ⭐ sugerido, esperando o Robson':x.sugerido==='recusado'?' · ❌ <b>não foi aceito pela diretoria</b>: '+escChk(x.decisao):'')+'</small></div><div class="chl-acoes">'+(x.sugerido?'':'<button type="button" class="chl-btn" onclick="chlSugerir(\''+x.id+'\')">⭐ Sugerir</button>')+'<button type="button" class="chl-btn" onclick="chlRemover(\''+x.id+'\')">Tirar</button></div></div>'; });
   const virou=(est.itens||[]).filter(x=>x.situacao==='virou_fixo'); if(virou.length) h+='<div class="chl-info">🎉 Virou item de todas as lojas: '+virou.map(x=>escChk(x.texto)).join(' · ')+'</div>';
   if(CHL.novo){ const n=CHL.novo;
     h+='<div class="chl-form"><b>Novo item da minha loja</b><textarea id="chlTexto" placeholder="O que precisa ser conferido? (mínimo 10 letras)" oninput="CHL.novo.texto=this.value">'+escChk(n.texto||'')+'</textarea>'
