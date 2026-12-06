@@ -134,7 +134,7 @@
 
   <div class="bloco opc"><h3>📏 Pizzas por tamanho e canal, por loja</h3><div id="tabela"></div></div>
 
-  <div class="bloco opc"><details><summary>🔧 Conferir como o Alpha manda os nomes das pizzas</summary><div class="cx" id="conferir"></div></details></div>
+  <div class="bloco opc"><details><summary>🔧 Conferir como o Alpha manda os nomes das pizzas e dos buffets</summary><div class="cx" id="conferir"></div></details></div>
 </div>
 <div class="toasts" id="toasts"></div>
 
@@ -242,7 +242,8 @@ function desenhar(avisar){
     '<tr class="tot"><td>Rede</td><td>'+fmt(r.pizzas)+'</td>'+TAM.map(t=>'<td>'+fmt(r.tam[t[0]])+'</td>').join('')+CAN.map(c=>'<td>'+fmt(r.canais[c[0]])+'</td>').join('')+'<td>'+fmt(r.buffets)+'</td></tr></table>';
   const cf=D.conferir||{};
   document.getElementById('conferir').innerHTML='<b>Grupos que contam como pizza:</b><br>'+((cf.grupos||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhum ainda hoje')+
-    '<br><br><b>Como cada tamanho foi reconhecido</b> (grupo / nome no Alpha):<br>'+TAM.filter(t=>t[0]!=='outro').map(t=>'<u>'+t[1]+'</u>: '+(((cf.porTamanho||{})[t[0]]||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')||'nenhuma')+'<br>').join('')+
+    (cf.bufNao?'<br><br><b>🍽️ Buffets que NÃO entraram na conta</b> (por loja; se aparecer alguma loja aqui, me mande um print para eu ajustar):<br>'+(Object.keys(cf.bufNao).length?Object.keys(cf.bufNao).map(u=>'<u>'+u+'</u>: '+cf.bufNao[u].map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')+(cf.bufAmostra&&cf.bufAmostra[u]?'<br><span style="font-size:.72rem;color:var(--muted);word-break:break-all">como veio do Alpha: '+cf.bufAmostra[u].replace(/</g,'&lt;')+'</span>':'')).join('<br>'):'nenhum 👍'):'')+
+'<br><br><b>Como cada tamanho foi reconhecido</b> (grupo / nome no Alpha):<br>'+TAM.filter(t=>t[0]!=='outro').map(t=>'<u>'+t[1]+'</u>: '+(((cf.porTamanho||{})[t[0]]||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')||'nenhuma')+'<br>').join('')+
     '<br><b>Pizzas sem tamanho no nome</b> (entram em "Sem tamanho"; se tiver algum aqui, me mande um print para eu ajustar):<br>'+((cf.semTamanho||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhuma 👍');
 }
 
