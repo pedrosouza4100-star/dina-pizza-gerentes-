@@ -124,7 +124,7 @@
   </div>
 
   <div class="bloco" id="metaBloco" hidden><h3>💰 Faturamento e meta por loja <small style="color:var(--muted);font-weight:600;font-size:.78rem">hoje até agora</small></h3><div id="tabelaM"></div>
-    <div style="color:var(--muted);font-size:.76rem;margin-top:8px">Bruto = vendas + taxa de entrega · Desconto = descontos + cortesias (🟡 acima de 3% · 🔴 acima de 5% do bruto) · Líquido = bruto − desconto.<br>No ritmo = já fez o que precisava até esta hora para bater a meta do dia, pelo mesmo dia da semana passada.</div></div>
+    <div style="color:var(--muted);font-size:.76rem;margin-top:8px">Bruto = vendas + taxa de entrega · Desconto e cortesia em % do bruto (🟡 acima de 3% · 🔴 acima de 5%) · Líquido = bruto − desconto − cortesia.<br>No ritmo = já fez o que precisava até esta hora para bater a meta do dia, pelo mesmo dia da semana passada.</div></div>
 
   <div class="bloco opc"><h3>🔄 Ultrapassagens de hoje <small id="histN" style="color:var(--muted);font-weight:600;font-size:.78rem"></small></h3><div class="hist" id="hist"><div style="color:var(--muted)">Quando uma loja passar a outra, aparece aqui.</div></div></div>
 
@@ -230,7 +230,8 @@ function desenhar(avisar){
     document.getElementById('totDd').textContent='Próprio '+fmt(r.del.proprio)+' · iFood '+fmt(r.del.ifood)+' · ⚡ '+fmt(r.ritmoDel)+' na última hora'+(D.baseOk&&sd?' · sem. passada até agora: '+fmt(sd):'');
     const sf=D.lojas.reduce((t,l)=>t+(l.semanaPassadaF||0),0);
     document.getElementById('totF').textContent=fmtRS(r.fat);
-    { const bd=document.getElementById('totFbd'); if(r.bruto!==undefined){ const p=r.bruto?Math.round(r.desc/r.bruto*1000)/10:0; bd.innerHTML='Bruto <b>'+fmtRS(r.bruto)+'</b> · Desconto <b style="'+(p>5?'color:var(--red)':p>3?'color:var(--ouro)':'')+'">'+fmtRS(r.desc)+' ('+String(p).replace('.',',')+'%)</b>'; } else bd.textContent=''; } document.getElementById('totFd').textContent=D.baseOk&&sf?'Semana passada até esta hora: '+fmtRS(sf)+' ('+fmtPct(Math.round((r.fat/sf-1)*1000)/10)+')':'';
+    { const bd=document.getElementById('totFbd'); if(r.bruto!==undefined){ const p=r.bruto?Math.round(r.desc/r.bruto*1000)/10:0; const cor=x=>x>5?'color:var(--red)':x>3?'color:var(--ouro)':'', pp=x=>r.bruto?Math.round(x/r.bruto*1000)/10:0, b=(t,v)=>t+' <b style="'+cor(pp(v))+'">'+fmtRS(v)+' ('+String(pp(v)).replace('.',',')+'%)</b>';
+      bd.innerHTML='Bruto <b>'+fmtRS(r.bruto)+'</b> · '+(r.cortesia!==undefined?b('Desconto',r.descontoSo)+' · '+b('Cortesia',r.cortesia):b('Desconto',r.desc)); } else bd.textContent=''; } document.getElementById('totFd').textContent=D.baseOk&&sf?'Semana passada até esta hora: '+fmtRS(sf)+' ('+fmtPct(Math.round((r.fat/sf-1)*1000)/10)+')':'';
     const ld=D.lojas.filter(l=>l.temDelivery).sort((a,b)=>b.delTotal-a.delTotal);
     document.getElementById('tabelaD').innerHTML='<table><tr><th>Loja</th><th>Pedidos</th><th>Próprio</th><th>iFood</th><th>Ticket próprio</th><th>Ticket iFood</th><th>Última hora</th><th>Último tempo (App / iFood)</th></tr>'+
       ld.map(l=>{ const tm=l.tempo, alto=tm&&(tm.app>40||tm.ifood>40); return '<tr><td>'+l.unidade+'</td><td><b>'+fmt(l.delTotal)+'</b></td><td>'+fmt(l.del.proprio)+'</td><td>'+fmt(l.del.ifood)+'</td><td>'+(l.ticket.proprio?fmtRS(l.ticket.proprio):'—')+'</td><td>'+(l.ticket.ifood?fmtRS(l.ticket.ifood):'—')+'</td><td>'+(l.ritmoDel?'⚡ '+l.ritmoDel:'0')+'</td><td style="color:'+(alto?'var(--red)':'inherit')+'">'+(tm?tm.app+' / '+tm.ifood+' min às '+tm.hora+(alto?' ⚠️':''):'—')+'</td></tr>'; }).join('')+'</table>'; }
@@ -254,9 +255,12 @@ function metaDesenhar(){
   const dc=p=>p>5?'color:var(--red);font-weight:800':p>3?'color:var(--ouro);font-weight:800':'', pm=x=>x===null||x===undefined?'—':String(x).replace('.',',')+'%';
   const ord=[...ls].sort((a,c)=>((c.meta.pctMeta??-1)-(a.meta.pctMeta??-1))||c.meta.liquido-a.meta.liquido);
   const r=D.rede||{}, rb=r.bruto||0, rd=r.desc||0, rl=r.fat||0, rpd=rb?Math.round(rd/rb*1000)/10:0, rpm=r.metaDia?Math.round(rl/r.metaDia*1000)/10:null;
-  document.getElementById('tabelaM').innerHTML='<table><tr><th>Loja</th><th>Bruto</th><th>Desconto</th><th>Líquido</th><th>Meta do dia</th><th>% da meta</th><th>Situação</th></tr>'+
-    ord.map(l=>{ const m=l.meta; return '<tr><td>'+l.unidade+'</td><td>'+fmtRS(m.bruto)+'</td><td style="'+dc(m.descPct)+'">'+fmtRS(m.desc)+' ('+String(m.descPct).replace('.',',')+'%)</td><td><b>'+fmtRS(m.liquido)+'</b></td><td>'+(m.metaDia?fmtRS(m.metaDia):'—')+'</td><td><b>'+pm(m.pctMeta)+'</b></td><td>'+(SIT[m.situacao]||(m.metaDia?'<span style="color:var(--muted)">sem semana passada</span>':'<span style="color:var(--muted)">sem meta</span>'))+(m.esperado&&m.situacao!=='bateu'?'<br><small style="color:var(--muted)">precisava ter '+fmtRS(m.esperado)+'</small>':'')+'</td></tr>'; }).join('')+
-    '<tr class="tot"><td>Rede</td><td>'+fmtRS(rb)+'</td><td style="'+dc(rpd)+'">'+fmtRS(rd)+' ('+String(rpd).replace('.',',')+'%)</td><td>'+fmtRS(rl)+'</td><td>'+(r.metaDia?fmtRS(r.metaDia):'—')+'</td><td>'+pm(rpm)+'</td><td></td></tr></table>';
+  // 06/12/2026 (Robson): desconto e cortesia em colunas separadas (servidor 2026-12-05-c); servidor antigo = uma coluna só
+  const sep=!!(ord[0]&&ord[0].meta.cortesia!==undefined), pct=(v,b)=>b?Math.round(v/b*1000)/10:0, cel=(v,p)=>'<td style="'+dc(p)+'">'+fmtRS(v)+' ('+String(p).replace('.',',')+'%)</td>';
+  const dcel=m=>sep?cel(m.descontoSo,m.descontoSoPct)+cel(m.cortesia,m.cortesiaPct):cel(m.desc,m.descPct);
+  document.getElementById('tabelaM').innerHTML='<table><tr><th>Loja</th><th>Bruto</th>'+(sep?'<th>Desconto</th><th>Cortesia</th>':'<th>Desconto</th>')+'<th>Líquido</th><th>Meta do dia</th><th>% da meta</th><th>Situação</th></tr>'+
+    ord.map(l=>{ const m=l.meta; return '<tr><td>'+l.unidade+'</td><td>'+fmtRS(m.bruto)+'</td>'+dcel(m)+'<td><b>'+fmtRS(m.liquido)+'</b></td><td>'+(m.metaDia?fmtRS(m.metaDia):'—')+'</td><td><b>'+pm(m.pctMeta)+'</b></td><td>'+(SIT[m.situacao]||(m.metaDia?'<span style="color:var(--muted)">sem semana passada</span>':'<span style="color:var(--muted)">sem meta</span>'))+(m.esperado&&m.situacao!=='bateu'?'<br><small style="color:var(--muted)">precisava ter '+fmtRS(m.esperado)+'</small>':'')+'</td></tr>'; }).join('')+
+    '<tr class="tot"><td>Rede</td><td>'+fmtRS(rb)+'</td>'+(sep?cel(r.descontoSo||0,pct(r.descontoSo||0,rb))+cel(r.cortesia||0,pct(r.cortesia||0,rb)):cel(rd,rpd))+'<td>'+fmtRS(rl)+'</td><td>'+(r.metaDia?fmtRS(r.metaDia):'—')+'</td><td>'+pm(rpm)+'</td><td></td></tr></table>';
 }
 
 // ── Funil do app próprio (01/12/2026, projeto funil-cardapio): entradas pelo link da Dina × pedidos do app (Alpha) ──
