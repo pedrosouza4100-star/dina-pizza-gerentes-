@@ -121,6 +121,9 @@
     <div class="corrida"><h2>💰 Corrida do faturamento <small id="legF"></small></h2><div class="pista" id="pistaF"></div></div>
   </div>
 
+  <div class="bloco" id="metaBloco" hidden><h3>💰 Faturamento e meta por loja <small style="color:var(--muted);font-weight:600;font-size:.78rem">hoje até agora</small></h3><div id="tabelaM"></div>
+    <div style="color:var(--muted);font-size:.76rem;margin-top:8px">Bruto = vendas + taxa de entrega · Desconto = descontos + cortesias (🟡 acima de 3% · 🔴 acima de 5% do bruto) · Líquido = bruto − desconto.<br>No ritmo = já fez o que precisava até esta hora para bater a meta do dia, pelo mesmo dia da semana passada.</div></div>
+
   <div class="bloco opc"><h3>🔄 Ultrapassagens de hoje</h3><div class="hist" id="hist"><div style="color:var(--muted)">Quando uma loja passar a outra, aparece aqui.</div></div></div>
 
   <div class="bloco opc"><h3>🛵 Delivery por loja</h3><div id="tabelaD"></div></div>
@@ -228,6 +231,7 @@ function desenhar(avisar){
     const ld=D.lojas.filter(l=>l.temDelivery).sort((a,b)=>b.delTotal-a.delTotal);
     document.getElementById('tabelaD').innerHTML='<table><tr><th>Loja</th><th>Pedidos</th><th>Próprio</th><th>iFood</th><th>Ticket próprio</th><th>Ticket iFood</th><th>Última hora</th><th>Último tempo (App / iFood)</th></tr>'+
       ld.map(l=>{ const tm=l.tempo, alto=tm&&(tm.app>40||tm.ifood>40); return '<tr><td>'+l.unidade+'</td><td><b>'+fmt(l.delTotal)+'</b></td><td>'+fmt(l.del.proprio)+'</td><td>'+fmt(l.del.ifood)+'</td><td>'+(l.ticket.proprio?fmtRS(l.ticket.proprio):'—')+'</td><td>'+(l.ticket.ifood?fmtRS(l.ticket.ifood):'—')+'</td><td>'+(l.ritmoDel?'⚡ '+l.ritmoDel:'0')+'</td><td style="color:'+(alto?'var(--red)':'inherit')+'">'+(tm?tm.app+' / '+tm.ifood+' min às '+tm.hora+(alto?' ⚠️':''):'—')+'</td></tr>'; }).join('')+'</table>'; }
+  metaDesenhar();
   // tabela por loja
   const ls=[...D.lojas].sort((a,b)=>b.pizzas-a.pizzas);
   document.getElementById('tabela').innerHTML='<table><tr><th>Loja</th><th>Pizzas</th>'+TAM.map(t=>'<th>'+t[1]+'</th>').join('')+CAN.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Buffets</th></tr>'+
@@ -237,6 +241,18 @@ function desenhar(avisar){
   document.getElementById('conferir').innerHTML='<b>Grupos que contam como pizza:</b><br>'+((cf.grupos||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhum ainda hoje')+
     '<br><br><b>Como cada tamanho foi reconhecido</b> (grupo / nome no Alpha):<br>'+TAM.filter(t=>t[0]!=='outro').map(t=>'<u>'+t[1]+'</u>: '+(((cf.porTamanho||{})[t[0]]||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')||'nenhuma')+'<br>').join('')+
     '<br><b>Pizzas sem tamanho no nome</b> (entram em "Sem tamanho"; se tiver algum aqui, me mande um print para eu ajustar):<br>'+((cf.semTamanho||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhuma 👍');
+}
+
+// ── Faturamento e meta por loja (05/12/2026, servidor 2026-12-05-a, recurso aoVivoMeta) ──
+const SIT={bateu:'✅ Bateu a meta',ritmo:'🟢 No ritmo',quase:'🟡 Um pouco abaixo',abaixo:'🔴 Abaixo do ritmo'};
+function metaDesenhar(){
+  const b=document.getElementById('metaBloco'), ls=(D.lojas||[]).filter(l=>l.meta); if(!ls.length){ b.hidden=true; return; } b.hidden=false;
+  const dc=p=>p>5?'color:var(--red);font-weight:800':p>3?'color:var(--ouro);font-weight:800':'', pm=x=>x===null||x===undefined?'—':String(x).replace('.',',')+'%';
+  const ord=[...ls].sort((a,c)=>((c.meta.pctMeta??-1)-(a.meta.pctMeta??-1))||c.meta.liquido-a.meta.liquido);
+  const r=D.rede||{}, rb=r.bruto||0, rd=r.desc||0, rl=r.fat||0, rpd=rb?Math.round(rd/rb*1000)/10:0, rpm=r.metaDia?Math.round(rl/r.metaDia*1000)/10:null;
+  document.getElementById('tabelaM').innerHTML='<table><tr><th>Loja</th><th>Bruto</th><th>Desconto</th><th>Líquido</th><th>Meta do dia</th><th>% da meta</th><th>Situação</th></tr>'+
+    ord.map(l=>{ const m=l.meta; return '<tr><td>'+l.unidade+'</td><td>'+fmtRS(m.bruto)+'</td><td style="'+dc(m.descPct)+'">'+fmtRS(m.desc)+' ('+String(m.descPct).replace('.',',')+'%)</td><td><b>'+fmtRS(m.liquido)+'</b></td><td>'+(m.metaDia?fmtRS(m.metaDia):'—')+'</td><td><b>'+pm(m.pctMeta)+'</b></td><td>'+(SIT[m.situacao]||(m.metaDia?'<span style="color:var(--muted)">sem semana passada</span>':'<span style="color:var(--muted)">sem meta</span>'))+(m.esperado&&m.situacao!=='bateu'?'<br><small style="color:var(--muted)">precisava ter '+fmtRS(m.esperado)+'</small>':'')+'</td></tr>'; }).join('')+
+    '<tr class="tot"><td>Rede</td><td>'+fmtRS(rb)+'</td><td style="'+dc(rpd)+'">'+fmtRS(rd)+' ('+String(rpd).replace('.',',')+'%)</td><td>'+fmtRS(rl)+'</td><td>'+(r.metaDia?fmtRS(r.metaDia):'—')+'</td><td>'+pm(rpm)+'</td><td></td></tr></table>';
 }
 
 // ── Funil do app próprio (01/12/2026, projeto funil-cardapio): entradas pelo link da Dina × pedidos do app (Alpha) ──
