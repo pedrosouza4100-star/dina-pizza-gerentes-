@@ -65,7 +65,9 @@
   .toast{background:#0f2a1b;border:1px solid var(--verde);color:#eafff1;font-weight:800;padding:12px 16px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.4);animation:entra .4s ease}
   @keyframes entra{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
   .bloco{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;overflow-x:auto}
-  .bloco h3{font-size:1rem;font-weight:900;margin-bottom:10px}
+  .bloco h3{font-size:1rem;font-weight:900;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+  .bloco h3 .esc{margin-left:auto;border:1px solid var(--line);background:var(--inner);color:var(--muted);font-weight:800;font-size:.78rem;padding:6px 12px;border-radius:9px;cursor:pointer;white-space:nowrap}
+  .bloco.fechado>*:not(h3){display:none!important} .bloco.fechado h3{margin-bottom:0}
   table{width:100%;border-collapse:collapse;font-size:.86rem}
   th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   th:first-child,td:first-child{text-align:left}
@@ -109,7 +111,7 @@
     <div class="tot"><div class="r">🍕 Pizzas na rede hoje</div><div class="n" id="totP">0</div><div class="d" id="totPd"></div></div>
     <div class="tot"><div class="r">🍽️ Buffets na rede hoje</div><div class="n" id="totB">0</div><div class="d" id="totBd"></div></div>
     <div class="tot"><div class="r">🛵 Pedidos de delivery hoje</div><div class="n" id="totD">0</div><div class="d" id="totDd"></div></div>
-    <div class="tot"><div class="r">💰 Faturamento da rede hoje</div><div class="n" id="totF">R$ 0</div><div class="d" id="totFd"></div></div>
+    <div class="tot"><div class="r">💰 Faturamento da rede hoje</div><div class="n" id="totF">R$ 0</div><div class="d" id="totFbd" style="color:var(--text)"></div><div class="d" id="totFd"></div></div>
     <div class="tot"><div class="r">📏 Pizzas por tamanho</div><div class="d" id="totT" style="font-size:.95rem;color:var(--text);margin-top:8px;line-height:1.6"></div></div>
     <div class="tot"><div class="r">🛵 Pizzas por canal</div><div class="d" id="totC" style="font-size:.95rem;color:var(--text);margin-top:8px;line-height:1.6"></div></div>
   </div>
@@ -121,7 +123,10 @@
     <div class="corrida"><h2>💰 Corrida do faturamento <small id="legF"></small></h2><div class="pista" id="pistaF"></div></div>
   </div>
 
-  <div class="bloco opc"><h3>🔄 Ultrapassagens de hoje</h3><div class="hist" id="hist"><div style="color:var(--muted)">Quando uma loja passar a outra, aparece aqui.</div></div></div>
+  <div class="bloco" id="metaBloco" hidden><h3>💰 Faturamento e meta por loja <small style="color:var(--muted);font-weight:600;font-size:.78rem">hoje até agora</small></h3><div id="tabelaM"></div>
+    <div style="color:var(--muted);font-size:.76rem;margin-top:8px">Bruto = vendas + taxa de entrega · Desconto = descontos + cortesias (🟡 acima de 3% · 🔴 acima de 5% do bruto) · Líquido = bruto − desconto.<br>No ritmo = já fez o que precisava até esta hora para bater a meta do dia, pelo mesmo dia da semana passada.</div></div>
+
+  <div class="bloco opc"><h3>🔄 Ultrapassagens de hoje <small id="histN" style="color:var(--muted);font-weight:600;font-size:.78rem"></small></h3><div class="hist" id="hist"><div style="color:var(--muted)">Quando uma loja passar a outra, aparece aqui.</div></div></div>
 
   <div class="bloco opc"><h3>🛵 Delivery por loja</h3><div id="tabelaD"></div></div>
 
@@ -129,7 +134,7 @@
 
   <div class="bloco opc"><h3>📏 Pizzas por tamanho e canal, por loja</h3><div id="tabela"></div></div>
 
-  <div class="bloco opc"><details><summary>🔧 Conferir como o Alpha manda os nomes das pizzas</summary><div class="cx" id="conferir"></div></details></div>
+  <div class="bloco opc"><details><summary>🔧 Conferir como o Alpha manda os nomes das pizzas e dos buffets</summary><div class="cx" id="conferir"></div></details></div>
 </div>
 <div class="toasts" id="toasts"></div>
 
@@ -156,7 +161,7 @@ function contar(el,de,para){ if(!el) return; const t0=performance.now(), dur=120
 function trocarModo(m){ MODO=m; document.querySelectorAll('#modo button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); ORDEM={P:[],B:[],D:[],F:[]}; desenhar(false); }
 
 function toast(txt){ const c=document.getElementById('toasts'), d=document.createElement('div'); d.className='toast'; d.textContent=txt; c.appendChild(d); setTimeout(()=>d.remove(),9000);
-  const h=document.getElementById('hist'); if(h.firstElementChild&&!h.firstElementChild.dataset.ok) h.innerHTML=''; const it=document.createElement('div'); it.dataset.ok=1; it.textContent=(D?D.hora:'')+' — '+txt; h.prepend(it); }
+  const h=document.getElementById('hist'); const hn=document.getElementById('histN'); if(h.firstElementChild&&!h.firstElementChild.dataset.ok) h.innerHTML=''; const it=document.createElement('div'); it.dataset.ok=1; it.textContent=(D?D.hora:'')+' — '+txt; h.prepend(it); if(hn) hn.textContent='('+h.children.length+')'; }
 
 // uma corrida: P pizzas · B buffet · D delivery (próprio + iFood) · F faturamento
 const NOME_K={P:' nas pizzas',B:' no buffet',D:' no delivery',F:' no faturamento'}, UN_K={P:' pizzas',B:' buffets',D:' pedidos',F:''};
@@ -224,10 +229,12 @@ function desenhar(avisar){
     const sd=D.lojas.reduce((t,l)=>t+(l.semanaPassadaD||0),0);
     document.getElementById('totDd').textContent='Próprio '+fmt(r.del.proprio)+' · iFood '+fmt(r.del.ifood)+' · ⚡ '+fmt(r.ritmoDel)+' na última hora'+(D.baseOk&&sd?' · sem. passada até agora: '+fmt(sd):'');
     const sf=D.lojas.reduce((t,l)=>t+(l.semanaPassadaF||0),0);
-    document.getElementById('totF').textContent=fmtRS(r.fat); document.getElementById('totFd').textContent=D.baseOk&&sf?'Semana passada até esta hora: '+fmtRS(sf)+' ('+fmtPct(Math.round((r.fat/sf-1)*1000)/10)+')':'';
+    document.getElementById('totF').textContent=fmtRS(r.fat);
+    { const bd=document.getElementById('totFbd'); if(r.bruto!==undefined){ const p=r.bruto?Math.round(r.desc/r.bruto*1000)/10:0; bd.innerHTML='Bruto <b>'+fmtRS(r.bruto)+'</b> · Desconto <b style="'+(p>5?'color:var(--red)':p>3?'color:var(--ouro)':'')+'">'+fmtRS(r.desc)+' ('+String(p).replace('.',',')+'%)</b>'; } else bd.textContent=''; } document.getElementById('totFd').textContent=D.baseOk&&sf?'Semana passada até esta hora: '+fmtRS(sf)+' ('+fmtPct(Math.round((r.fat/sf-1)*1000)/10)+')':'';
     const ld=D.lojas.filter(l=>l.temDelivery).sort((a,b)=>b.delTotal-a.delTotal);
     document.getElementById('tabelaD').innerHTML='<table><tr><th>Loja</th><th>Pedidos</th><th>Próprio</th><th>iFood</th><th>Ticket próprio</th><th>Ticket iFood</th><th>Última hora</th><th>Último tempo (App / iFood)</th></tr>'+
       ld.map(l=>{ const tm=l.tempo, alto=tm&&(tm.app>40||tm.ifood>40); return '<tr><td>'+l.unidade+'</td><td><b>'+fmt(l.delTotal)+'</b></td><td>'+fmt(l.del.proprio)+'</td><td>'+fmt(l.del.ifood)+'</td><td>'+(l.ticket.proprio?fmtRS(l.ticket.proprio):'—')+'</td><td>'+(l.ticket.ifood?fmtRS(l.ticket.ifood):'—')+'</td><td>'+(l.ritmoDel?'⚡ '+l.ritmoDel:'0')+'</td><td style="color:'+(alto?'var(--red)':'inherit')+'">'+(tm?tm.app+' / '+tm.ifood+' min às '+tm.hora+(alto?' ⚠️':''):'—')+'</td></tr>'; }).join('')+'</table>'; }
+  metaDesenhar();
   // tabela por loja
   const ls=[...D.lojas].sort((a,b)=>b.pizzas-a.pizzas);
   document.getElementById('tabela').innerHTML='<table><tr><th>Loja</th><th>Pizzas</th>'+TAM.map(t=>'<th>'+t[1]+'</th>').join('')+CAN.map(c=>'<th>'+c[1]+'</th>').join('')+'<th>Buffets</th></tr>'+
@@ -235,8 +242,21 @@ function desenhar(avisar){
     '<tr class="tot"><td>Rede</td><td>'+fmt(r.pizzas)+'</td>'+TAM.map(t=>'<td>'+fmt(r.tam[t[0]])+'</td>').join('')+CAN.map(c=>'<td>'+fmt(r.canais[c[0]])+'</td>').join('')+'<td>'+fmt(r.buffets)+'</td></tr></table>';
   const cf=D.conferir||{};
   document.getElementById('conferir').innerHTML='<b>Grupos que contam como pizza:</b><br>'+((cf.grupos||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhum ainda hoje')+
-    '<br><br><b>Como cada tamanho foi reconhecido</b> (grupo / nome no Alpha):<br>'+TAM.filter(t=>t[0]!=='outro').map(t=>'<u>'+t[1]+'</u>: '+(((cf.porTamanho||{})[t[0]]||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')||'nenhuma')+'<br>').join('')+
+    (cf.bufNao?'<br><br><b>🍽️ Buffets que NÃO entraram na conta</b> (por loja; se aparecer alguma loja aqui, me mande um print para eu ajustar):<br>'+(Object.keys(cf.bufNao).length?Object.keys(cf.bufNao).map(u=>'<u>'+u+'</u>: '+cf.bufNao[u].map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')+(cf.bufAmostra&&cf.bufAmostra[u]?'<br><span style="font-size:.72rem;color:var(--muted);word-break:break-all">como veio do Alpha: '+cf.bufAmostra[u].replace(/</g,'&lt;')+'</span>':'')).join('<br>'):'nenhum 👍'):'')+
+'<br><br><b>Como cada tamanho foi reconhecido</b> (grupo / nome no Alpha):<br>'+TAM.filter(t=>t[0]!=='outro').map(t=>'<u>'+t[1]+'</u>: '+(((cf.porTamanho||{})[t[0]]||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join(' · ')||'nenhuma')+'<br>').join('')+
     '<br><b>Pizzas sem tamanho no nome</b> (entram em "Sem tamanho"; se tiver algum aqui, me mande um print para eu ajustar):<br>'+((cf.semTamanho||[]).map(g=>g[0]+' ('+fmt(g[1])+')').join('<br>')||'nenhuma 👍');
+}
+
+// ── Faturamento e meta por loja (05/12/2026, servidor 2026-12-05-a, recurso aoVivoMeta) ──
+const SIT={bateu:'✅ Bateu a meta',ritmo:'🟢 No ritmo',quase:'🟡 Um pouco abaixo',abaixo:'🔴 Abaixo do ritmo'};
+function metaDesenhar(){
+  const b=document.getElementById('metaBloco'), ls=(D.lojas||[]).filter(l=>l.meta); if(!ls.length){ b.hidden=true; return; } b.hidden=false;
+  const dc=p=>p>5?'color:var(--red);font-weight:800':p>3?'color:var(--ouro);font-weight:800':'', pm=x=>x===null||x===undefined?'—':String(x).replace('.',',')+'%';
+  const ord=[...ls].sort((a,c)=>((c.meta.pctMeta??-1)-(a.meta.pctMeta??-1))||c.meta.liquido-a.meta.liquido);
+  const r=D.rede||{}, rb=r.bruto||0, rd=r.desc||0, rl=r.fat||0, rpd=rb?Math.round(rd/rb*1000)/10:0, rpm=r.metaDia?Math.round(rl/r.metaDia*1000)/10:null;
+  document.getElementById('tabelaM').innerHTML='<table><tr><th>Loja</th><th>Bruto</th><th>Desconto</th><th>Líquido</th><th>Meta do dia</th><th>% da meta</th><th>Situação</th></tr>'+
+    ord.map(l=>{ const m=l.meta; return '<tr><td>'+l.unidade+'</td><td>'+fmtRS(m.bruto)+'</td><td style="'+dc(m.descPct)+'">'+fmtRS(m.desc)+' ('+String(m.descPct).replace('.',',')+'%)</td><td><b>'+fmtRS(m.liquido)+'</b></td><td>'+(m.metaDia?fmtRS(m.metaDia):'—')+'</td><td><b>'+pm(m.pctMeta)+'</b></td><td>'+(SIT[m.situacao]||(m.metaDia?'<span style="color:var(--muted)">sem semana passada</span>':'<span style="color:var(--muted)">sem meta</span>'))+(m.esperado&&m.situacao!=='bateu'?'<br><small style="color:var(--muted)">precisava ter '+fmtRS(m.esperado)+'</small>':'')+'</td></tr>'; }).join('')+
+    '<tr class="tot"><td>Rede</td><td>'+fmtRS(rb)+'</td><td style="'+dc(rpd)+'">'+fmtRS(rd)+' ('+String(rpd).replace('.',',')+'%)</td><td>'+fmtRS(rl)+'</td><td>'+(r.metaDia?fmtRS(r.metaDia):'—')+'</td><td>'+pm(rpm)+'</td><td></td></tr></table>';
 }
 
 // ── Funil do app próprio (01/12/2026, projeto funil-cardapio): entradas pelo link da Dina × pedidos do app (Alpha) ──
@@ -292,6 +312,12 @@ async function atualizar(fresco){
 setInterval(()=>{ if(!D) return; const s=Math.max(0,Math.round((_proxima-Date.now())/1000)); const sub=document.getElementById('sub'); if(sub.classList.contains('erro')) return;
   const dd=D.dia.split('-').reverse().join('/'); sub.textContent='Hoje, '+dd+' · dados do Alpha às '+D.hora+(D.guardadoS?' · ':'')+' · próxima atualização em '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); },1000);
 function telaCheia(){ document.body.classList.toggle('tv'); try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }catch(e){} }
+// 05/12/2026 (Robson): botão para esconder as listas de baixo (Ultrapassagens começa escondida); a escolha fica no aparelho
+(function(){ let f={}; try{ f=JSON.parse(localStorage.getItem('av_fechados')||'null')||{hist:1}; }catch(e){ f={hist:1}; }
+  document.querySelectorAll('.bloco').forEach((b,i)=>{ const h=b.querySelector(':scope>h3'); if(!h) return; const k=b.querySelector('#hist')?'hist':(b.id||('b'+i));
+    const bt=document.createElement('button'); bt.type='button'; bt.className='esc'; h.appendChild(bt);
+    const pinta=()=>{ const fe=!!f[k]; b.classList.toggle('fechado',fe); bt.textContent=fe?'▾ Mostrar':'▴ Esconder'; };
+    bt.onclick=()=>{ f[k]=f[k]?0:1; try{ localStorage.setItem('av_fechados',JSON.stringify(f)); }catch(e){} pinta(); }; pinta(); }); })();
 // 1ª vez no aparelho: espera a senha da gestão ser aceita antes de buscar (antes dava "senha inválida" por 1 min; varredura 25/11/2026)
 (function comecar(){ if(!chave()) return setTimeout(comecar,700); atualizar(false); })();
 window.addEventListener('resize',()=>{ clearTimeout(window._rz); window._rz=setTimeout(()=>{ if(D) desenhar(false); },300); });
