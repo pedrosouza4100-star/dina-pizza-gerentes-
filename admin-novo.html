@@ -539,7 +539,7 @@ function itensCaixa(r){
   const vg=(r.vagas||[]).filter(v=>v.situacao==='aberta'&&(v.atrasada||v.naoConsigo));
   if(vg.length) add({n:'av',q:'RH',t:vg.length+' vaga(s) com o prazo vencido ou sem previsão',d:vg.slice(0,4).map(v=>v.unidade+': '+v.setorNome).join(' · '),ac:[['Abrir vagas','',"abrir('equipe');subAba('equipe',2)"]]});
   if(p&&p.backup&&p.backup.dias!=null&&p.backup.dias>8) add({n:'av',q:'Você',t:'Backup automático parado',d:'Último em '+p.backup.ultimo+'. No editor do Apps Script, rode de novo instalarBackup.',ac:[['Fazer backup agora','',"backupAgora(this)"]]});
-  return I;
+  const dec=decLer(); return I.filter(x=>{ const k=decChave(x); return !k||!dec[k]; });
 }
 function desenharInicio(){
   const r=S.hoje; if(!r) return;
@@ -558,7 +558,7 @@ function desenharInicio(){
   const I=itensCaixa(r), meu=I.filter(x=>x.q==='Você'), eq=I.filter(x=>x.q!=='Você');
   const nDec=meu.length;
   ['caixaN','navBd','peBd'].forEach(id=>{ const e=document.getElementById(id); if(!e) return; e.textContent=nDec; e.style.display=nDec?'':'none'; });
-  const it=(x,i)=>'<div class="it '+x.n+'"'+(x.id?' id="'+x.id+'"':'')+'><span class="lin"></span><div class="cx"><div class="tt">'+escH(x.t)+(x.lj?'<span class="lj">· '+escH(x.lj)+'</span>':'')+(x.q&&x.q!=='Você'?'<span class="pill mu">'+escH(x.q)+'</span>':'')+'</div><div class="ds">'+(x.html?x.d:escH(x.d))+'</div>'+((x.ac||[]).length||x.lj?'<div class="ac">'+(x.ac||[]).map(a=>'<button class="btn sm '+a[1]+'" onclick="'+escH(a[2])+'">'+escH(a[0])+'</button>').join('')+(x.lj?'<button class="btn sm" onclick="abrirLoja(\''+escH(jsq(x.lj))+'\')">Ver loja</button>':'')+'</div>':'')+'</div></div>';
+  const it=(x,i)=>'<div class="it '+x.n+'"'+(x.id?' id="'+x.id+'"':'')+(decChave(x)?' data-k="'+escH(decChave(x))+'"':'')+'><span class="lin"></span><div class="cx"><div class="tt">'+escH(x.t)+(x.lj?'<span class="lj">· '+escH(x.lj)+'</span>':'')+(x.q&&x.q!=='Você'?'<span class="pill mu">'+escH(x.q)+'</span>':'')+'</div><div class="ds">'+(x.html?x.d:escH(x.d))+'</div>'+((x.ac||[]).length||x.lj?'<div class="ac">'+(x.ac||[]).map(a=>'<button class="btn sm '+a[1]+'" onclick="'+escH(a[2])+'">'+escH(a[0])+'</button>').join('')+(x.lj?'<button class="btn sm" onclick="abrirLoja(\''+escH(jsq(x.lj))+'\')">Ver loja</button>':'')+'</div>':'')+'</div></div>';
   const grupo=(t,l)=>l.length?'<div class="grp">'+t+'</div>'+l.map(it).join(''):'';
   document.getElementById('caixa').innerHTML=I.length?(meu.length?grupo('Só você resolve',meu):'<div class="grp">Só você resolve</div><div class="vazio" style="padding:14px">Nada esperando por você.</div>')+grupo('Da equipe: acompanhe',eq):'<div class="vazio"><b>Nada esperando por você</b>As lojas estão em dia. A página se atualiza sozinha a cada 2 minutos.</div>';
   const alvo=new URLSearchParams(location.search).get('hfFora'); if(alvo){ const e=document.getElementById('hf_'+alvo); if(e){ e.classList.add('alvo'); e.scrollIntoView({block:'center'}); } }
@@ -613,7 +613,7 @@ function fichaHoje(u,l,L){
   if(!l) return '<div class="vazio">Sem dados da loja hoje.</div>';
   const pend=itensCaixa(S.hoje).filter(x=>x.lj===u);
   return '<div class="grade"><div>'+cartao('Hoje',L.map(x=>lh(x.r,escH(x.v),x.n)).join(''))
-    +(pend.length?cartao('Esperando alguém',pend.map(x=>lh(x.q==='Você'?'Você':x.q,escH(x.t)+'<div class="ds" style="color:var(--mu);font-size:12.5px">'+escH(x.html?String(x.d).replace(/<[^>]+>/g,''):x.d)+'</div>'+(x.ac&&x.ac.length?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+x.ac.map(a=>'<button class="btn sm '+a[1]+'" onclick="'+escH(a[2])+'">'+escH(a[0])+'</button>').join('')+'</div>':''),x.n)).join('')):'')+'</div>'
+    +(pend.length?cartao('Esperando alguém',pend.map(x=>lh(x.q==='Você'?'Você':x.q,(decChave(x)?'<span data-k="'+escH(decChave(x))+'" style="display:contents">':'<span>')+escH(x.t)+'<div class="ds" style="color:var(--mu);font-size:12.5px">'+escH(x.html?String(x.d).replace(/<[^>]+>/g,''):x.d)+'</div>'+(x.ac&&x.ac.length?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+x.ac.map(a=>'<button class="btn sm '+a[1]+'" onclick="'+escH(a[2])+'">'+escH(a[0])+'</button>').join('')+'</div>':'')+'</span>',x.n)).join('')):'')+'</div>'
     +'<div>'+cartao('Linha do tempo de hoje','<div id="gTl" style="color:var(--mu);font-size:13px">'+(S._tl&&S._tl.u===u?S._tl.h:'Buscando…')+'</div>')+'</div></div>'; }
 async function fichaLinhaTempo(u){
   if(S._tl&&S._tl.u===u&&Date.now()-S._tl.ms<120000) return;
@@ -671,7 +671,16 @@ function fichaAcessos(u,l){
   return h; }
 
 // ── ações (as mesmas do painel antigo) ──
-async function acao(fn,okMsg){ try{ await fn(); toast(okMsg); frescoDepois=true; carregarHoje(); }catch(e){ toast('Não salvou: '+e.message,true); } }
+// 06/12/2026 (Robson): decidiu, some da tela na hora e não volta (a cópia do "Hoje na rede" pode ter até 6 h).
+// A decisão fica guardada neste aparelho por 6 h pela "chave" do cartão (os botões dele); errou no servidor = o cartão volta.
+const DEC_K='adm_decididos', DEC_MS=6*3600000;
+function decLer(){ let m={}; try{ m=JSON.parse(localStorage.getItem(DEC_K)||'{}')||{}; }catch(e){} const ag=Date.now(); Object.keys(m).forEach(k=>{ if(ag-m[k]>DEC_MS) delete m[k]; }); return m; }
+function decMarcar(k){ if(!k) return; const m=decLer(); m[k]=Date.now(); try{ localStorage.setItem(DEC_K,JSON.stringify(m)); }catch(e){} }
+function decChave(x){ return (x.ac||[]).map(a=>a[2]).join('|'); }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('button'); S.ultCard=b?b.closest('[data-k]'):null; },true);
+async function acao(fn,okMsg){ const card=S.ultCard; S.ultCard=null; if(card) card.style.display='none';
+  try{ await fn(); if(card){ decMarcar(card.dataset.k); try{ desenharInicio(); }catch(e){} } toast(okMsg); frescoDepois=true; carregarHoje(); }
+  catch(e){ if(card) card.style.display=''; toast('Não salvou: '+e.message,true); } }
 function liberarPlacar(u){ if(!confirm('Liberar o placar da loja '+u+'?')) return; acao(()=>post({action:'authLiberarChecklist',unidade:u}),'Placar de '+u+' liberado.'); }
 function desbloquear(u,tipo){ if(!confirm('Liberar '+u+'?')) return; acao(async()=>{ const d=await jsonp({action:tipo==='falta'?'desbloquearFalta':'desbloquear',unidade:u},20000); if(!d||d.status!=='ok') throw new Error((d&&d.mensagem)||'Erro'); },'Liberado: '+u+'.'); }
 function aparelho(linha,decisao){ const t={autorizar:'Autorizar este celular? Se a senha já tinha outro celular, o antigo para de funcionar.',adicionar:'Autorizar mantendo o celular que já estava autorizado?',recusar:'Recusar este celular?'}[decisao]; if(!confirm(t)) return;
@@ -680,7 +689,8 @@ function excecao(id,decisao,horas){ let motivo=''; if(decisao==='recusar'){ moti
   acao(()=>post({action:'excDecidir',id,decisao,horas:horas||'',motivo,quem:'Robson (Admin)',chave:S.hash}),decisao==='aprovar'?'Autorizado.':'Não autorizado.'); }
 function hfFora(id,decisao){ const motivo=decisao==='recusar'?(prompt('Motivo (opcional)')||''):''; acao(()=>post({action:'hfForaDecidir',id,decisao,motivo,quem:'Robson'}),decisao==='aprovar'?'Compra autorizada.':'Compra não autorizada.'); }
 async function chlDecidir(tipo,id,decisao,extra){ let resposta='';
-  if(decisao==='recusar'){ resposta=prompt(tipo==='tirar'?'Por que o item continua? (quem pediu vê esta resposta)':'Por que não vai para todas as lojas? (quem sugeriu vê)')||''; if(resposta.trim().length<5) return; }
+  // 06/12/2026: frase pronta (o Robson só confirma; pode mudar). A recusa é final: o gerente não pode pedir de novo.
+  if(decisao==='recusar'){ const r=prompt('Resposta para o gerente (ele vê no placar e não pode pedir de novo):','Não foi aceito pela diretoria. Por favor, na reunião presencial, explique o que exatamente você está querendo.'); if(r==null) return; resposta=r.trim(); if(resposta.length<5){ toast('Escreva a resposta (mínimo 5 letras).',true); return; } }
   else if(tipo==='tirar'&&!confirm('Tirar este item do checklist desta loja?')) return;
   acao(()=>post(Object.assign({action:'chkLjDecidir',tipo,id,decisao,resposta},extra||{})),decisao==='aprovar'?(tipo==='tirar'?'Item tirado desta loja.':'Item incluído em todas as lojas.'):'Resposta enviada ao gerente.'); }
 function chlAprovarSug(id,orig){ const CLs=(S.hoje&&S.hoje.chkLj)||{}, secs=(orig==='gdi'?CLs.gdiSecoes:CLs.secoes)||[];
