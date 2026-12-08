@@ -4025,7 +4025,7 @@ function verificarBotaoRegistrar(){
   if(ALPC_ATIVO&&!_bebFalta&&!ALPC) faltando.push('🔌 Conferir com o Alpha'); // o Alpha é o último dos números
   if(HF_ATIVO && HF && HF.precisaPrazo) faltando.push('📅 Prazo dos fornecedores de hortifrúti');
   if(HF_ATIVO && !HF_SALVO) faltando.push('🥬 Lista de compras (hortifrúti)');
-  if(HF_ATIVO && HF && HF.compra && !HF.compra.feita && !HF.compra.pendente && !HF.compra.semCompra && !HFC_DIA_PEND) faltando.push('🧾 Foto da compra de hortifrúti');
+  if(HF_ATIVO && HF && HF.compra && !HF.compra.feita && !hfcTemNota() && !HF.compra.pendente && !HF.compra.semCompra && !HFC_DIA_PEND) faltando.push('🧾 Foto da compra de hortifrúti');
   if(HF_ATIVO && HF && HF.compraAtrasada) faltando.push('🧾 Compra de hortifrúti de '+HF.compraAtrasada.diaBr+' (pendente)');
   if(TRC && TRC.ativo && TRC.estado!=='fechado') faltando.push('🔒 Trancar sorvete e refrigerante (foto)');
   if(!chkFechamentoFeito) faltando.push('🌙 Checklist de fechamento (último passo)');
@@ -4069,7 +4069,7 @@ function cxFeito(id){ try{ switch(id){
   case 'cardFaltaProduto': return !!faltaStatus;
   case 'cardAlpha': return !!ALPC;
   case 'cardMissao': return !!(window._missao&&window._missao.lida);
-  case 'cardHF': return !!HF_SALVO&&!(HF&&HF.precisaPrazo)&&!(HF&&HF.compraAtrasada)&&!(HF&&HF.compra&&!HF.compra.feita&&!HF.compra.pendente&&!HF.compra.semCompra&&!HFC_DIA_PEND);
+  case 'cardHF': return !!HF_SALVO&&!(HF&&HF.precisaPrazo)&&!(HF&&HF.compraAtrasada)&&!(HF&&HF.compra&&!HF.compra.feita&&!hfcTemNota()&&!HF.compra.pendente&&!HF.compra.semCompra&&!HFC_DIA_PEND);
   case 'cardPV': return !(PV_DATA&&((PV_DATA.pendentes||[]).length||(PV_DATA.chamados||[]).some(c=>c.situacao==='aberto'||c.situacao==='visto')));
 } }catch(e){} return false; }
 function cxResumo(id,feito){
@@ -4779,6 +4779,9 @@ async function hfPendSemNota(){
 }
 // depois de registrar a compra pendente: volta para a de hoje
 async function hfPendDepoisDeSalvar(){ HF.compraAtrasada=null; HFC_DIA_PEND=''; HF.compra=HF._compraHoje||null; HFC_NOTA=null; HFC_FOTO=null; HFC_LIDO=null; hfRenderCompra(); hfPendRender(); verificarBotaoRegistrar(); alert('✅ Compra pendente registrada e enviada ao Sidinei.'); }
+// 08/12/2026 (loja tocou em "corrigir esta nota" à 0h44 e o placar não fechava): com nota já salva, corrigir ou mandar outra é opcional
+function hfcTemNota(){ const c=HF&&HF.compra; return !!(c&&Array.isArray(c.notas)&&c.notas.length); }
+function hfcCancelarCorrecao(){ HFC_NOTA=null; HFC_FOTO=null; HFC_LIDO=null; HF.compra.feita=true; hfcRascApagar(); try{ logProva('HF_CORRECAO_CANCELADA','nota '+HFC_NOTA_N); }catch(e){} hfRenderCompra(); verificarBotaoRegistrar(); }
 function hfcNovaNota(n){ HFC_NOTA_N=n; HFC_NOTA=null; HFC_FOTO=null; HFC_LIDO=null; HF.compra.feita=false; hfRenderCompra(); verificarBotaoRegistrar(); }
 function hfRenderCompraQtd(box,c,forn){
   const multi=hfcMulti(); if(multi&&!c.notas.length) HFC_NOTA_N=1;
@@ -4791,7 +4794,9 @@ function hfRenderCompraQtd(box,c,forn){
       +'<input data-k="qtd" inputmode="decimal" placeholder="Qtd. ('+escR(un)+')" value="'+escR(String(ped).replace('.',','))+'" oninput="hfcConta()">'
       +'<input data-k="preco" inputmode="decimal" placeholder="R$ por '+escR(un)+(med?' (média '+hfR(med)+')':'')+'" oninput="hfcConta()"></div><div class="muted" data-k="tot" style="font-size:.78rem;margin-top:4px"></div></div>'; }).join('');
   const ler=(_chkRecursos||[]).includes('hfLerNota');
-  box.innerHTML=(multi&&c.notas.length?'<div class="hf-aviso" style="margin-bottom:6px">🧾 Já registradas: '+c.notas.map(n=>'nota '+n.nota+' ('+escR(n.onde)+')').join(', ')+'. <a href="#" onclick="HF.compra.feita=true;hfRenderCompra();verificarBotaoRegistrar();return false" style="color:var(--gold)">voltar</a></div>':'')
+  box.innerHTML=(multi&&c.notas.length?(function(){ const ja=c.notas.find(n=>n.nota===HFC_NOTA_N);
+      return '<div class="hf-aviso" style="margin-bottom:8px;border-color:var(--gold)">'+(ja?'✏️ <b>Você está corrigindo a nota '+ja.nota+' ('+escR(ja.onde)+')</b>, que já foi enviada ao Sidinei.':'🧾 Já registradas: '+c.notas.map(n=>'nota '+n.nota+' ('+escR(n.onde)+')').join(', ')+'. Você está registrando a <b>nota '+HFC_NOTA_N+'</b> (outro lugar).')
+        +' Isso é opcional: o placar já pode ser enviado.<button type="button" class="hf-mg" style="margin-top:8px;font-weight:800" onclick="hfcCancelarCorrecao()">'+(ja?'↩️ Não quero corrigir — cancelar correção':'↩️ Não comprei em outro lugar — cancelar')+'</button></div>'; })():'')
     +'<div style="font-weight:800;margin:6px 0 4px">🧾 Compra de hoje'+(multi?' — nota '+HFC_NOTA_N+' de '+(c.maxNotas||3):'')+' (lista de '+escR(c.diaLista)+')</div><div class="muted" style="font-size:.82rem;margin-bottom:6px">'+(ler?'<b>1)</b> Tire a <b>foto da nota</b>: o sistema lê e preenche. <b>2)</b> Confira cada número com a nota e diga o que aconteceu com cada item. <b>3)</b> Foto das mercadorias e salvar. Vai direto para o Sidinei.':'Para cada item: o que aconteceu, <b>quanto chegou</b> e o <b>preço por unidade</b>, como está na nota. Depois o <b>total da nota</b> e a foto. Vai direto para o Sidinei.')+'</div>'
     +(ler?'<button type="button" class="hf-mg" id="hfcNotaBtn" onclick="hfcFotoNota()" style="margin-bottom:6px">📷 1) Tirar foto da NOTA (o sistema preenche)</button><div id="hfcLeitura" class="muted" style="font-size:.82rem;margin-bottom:6px"></div>':'')
     +linhas
