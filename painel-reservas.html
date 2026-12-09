@@ -117,6 +117,7 @@ header .esp{flex:1}
 .stchip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .stchip.on{color:#fff;border-color:#55555c;background:var(--panel2)}
 
+#impLembrete:not([hidden]){display:flex}
 .impBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-top:0;padding:10px 12px}
 .impBar .rot{font-weight:700;color:var(--muted);font-size:13px;margin-right:4px}
 .impBar select{width:auto;padding:8px 10px}
@@ -377,6 +378,7 @@ header .esp{flex:1}
       <div class="grp busca"><label>Pesquisar</label><input class="campo" id="fBusca" placeholder="Nome, telefone, código ou mesa" style="width:100%"></div>
     </div>
     <div class="stchips" id="fStatus"></div>
+    <div class="aviso" id="impLembrete" hidden style="flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 10px;background:#3b2a0c;border:1px solid #6b4a12;color:#ffe2a8;border-radius:12px;padding:10px 12px"></div>
     <div class="impBar" id="impBar">
       <span class="rot">🖨️ Imprimir na impressora do caixa:</span>
       <button type="button" class="btn" id="btImpLista">📋 Lista</button>
@@ -726,6 +728,7 @@ const Demo=(()=>{
     hora:l.horarios[(i*2)%l.horarios.length],salao:l.saloes[i%l.saloes.length].nome,mesa:i===3?'12':'',status:['pendente','notificado','pendente','confirmado','confirmado','pendente','notificado','cancelado','chegou','pendente'][i],
     valor_pago:i===3?150:i===4?100:'',forma_pagamento:i===3||i===4?'PIX':'',observacoes:i===1?'Será meu aniversário':'',origem:i%3?'site':'loja',cortesia_usada:'',token:'DEMO',atualizado_por:i===3?'cliente':'',lembrete_enviado:i===0||i===1?'2026-11-01 09:02':'',avaliacao_enviada:''}});
   res[0].sugestao='alacarte>buffet';
+  res[0].bolo='SIM';res[0].observacoes='Precisa de 2 cadeirinhas e mesa perto do espaço kids';
   Object.assign(res[8],{tipo:'alacarte',salao:'Salão em cima do boliche',status:'pendente',valor_pago:'',pix_ate:hoje+' 21:30'});
   const fid={};res.forEach((r,i)=>{fid[r.telefone]={pontos:[2,4,0,1,3,0,4,1,0,2][i],cortesias:i===3?1:0,visitas:[2,9,0,6,3,0,4,1,5,2][i],usadas:i===1?1:0}});
   const fidDe=t=>{const f=fid[t]||{pontos:0,cortesias:0,visitas:0};return{meta:5,pontos:f.pontos,faltam:5-f.pontos,cortesias:f.cortesias,visitas:f.visitas}};
@@ -931,7 +934,7 @@ async function carregar(silencioso){
     else if(filtro.aba==='amanha')de=ate=somaDias(hojeISO(),1);
     else if(filtro.aba==='semana'){de=hojeISO();ate=somaDias(hojeISO(),6)}
     const d=await api('listarReservas',{de,ate,filtro_loja:$('fLoja').value});
-    reservas=d.reservas;desenhar();
+    reservas=d.reservas;desenhar();setTimeout(impLembreteConferir,300);
   }catch(e){if(!silencioso)toast(e.message,true);if(/senha/i.test(e.message))sair()}
 }
 
@@ -1555,11 +1558,11 @@ function imprimirLista(){
      .ln{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:1.5mm;padding:.8mm 0;border-bottom:.5px dotted #000;align-items:start}
      .n{overflow-wrap:anywhere}.n small{display:block;font-size:.8em}.rod{margin-top:2mm;font-size:.8em;text-align:center}`);
 }
-function imprimirFichas(soNovas){
-  let L=impLista();const feitas=impLer();
+function imprimirFichas(soNovas,lista){
+  let L=lista||impLista();const feitas=impLer();
   if(soNovas)L=L.filter(r=>!feitas[r.id]||feitas[r.id].a!==impAssin(r));
   if(!L.length)return toast(soNovas?'Nenhuma ficha nova: todas desta lista já foram impressas':'Nenhuma reserva ativa na lista para imprimir',soNovas?false:true);
-  const W=+impPapel(),P=W===58?'50mm':'70mm',H=W===58?72:84,big=W===58?20:26,rs=W===58?29:41;
+  const W=+impPapel(),P=W===58?'50mm':'70mm',H=W===58?80:92,big=W===58?20:26,rs=W===58?29:41;
   const corpo=L.map(r=>`<div class="f">
     <div class="rs">RESERVADO</div>
     <div class="nm">${esc(String(r.nome||'').toUpperCase())}</div>
@@ -1567,6 +1570,8 @@ function imprimirFichas(soNovas){
     <div class="hr">${impHora(r.hora)} · ${r.pessoas} pessoa${+r.pessoas===1?'':'s'}</div>
     ${r.tipo==='alacarte'?'<div class="sl">À LA CARTE</div>':(r.salao?`<div class="sl">${esc(r.salao)}</div>`:'')}
     ${impAniv(r)?'<div class="an">*** ANIVERSARIANTE ***</div>':''}
+    ${r.bolo==='SIM'?'<div class="bo">TRAZ BOLO · guardar na geladeira</div>':''}
+    ${String(r.observacoes||'').trim()?`<div class="ob">Obs.: ${esc(String(r.observacoes).trim().slice(0,90))}${String(r.observacoes).trim().length>90?'…':''}</div>`:''}
     <div class="rd">${esc(impLojaNome(r))} · ${esc(brData(r.data).slice(0,5))} · ${esc(r.id)}</div></div>`).join('');
   if(impAbrir('Fichas das mesas',corpo,
     `@page{size:${W}mm ${H}mm;margin:0}
@@ -1575,7 +1580,7 @@ function imprimirFichas(soNovas){
      .rs{font-weight:900;font-size:${rs}px;line-height:1;letter-spacing:-.5px;width:100%;white-space:nowrap;background:#000;color:#fff;padding:2.2mm 1mm 1.8mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
      .nm{font-weight:900;font-size:${big}px;line-height:1.1;overflow-wrap:anywhere;max-height:3.4em;overflow:hidden}
      .hr{font-weight:800;font-size:${Math.round(big*.85)}px}.ms{font-weight:900;font-size:${Math.round(big*.95)}px}
-     .sl{font-size:${Math.round(big*.55)}px}.an{font-weight:900;font-size:${Math.round(big*.6)}px}.rd{font-size:${Math.round(big*.42)}px;margin-top:1mm}`)){
+     .sl{font-size:${Math.round(big*.55)}px}.an{font-weight:900;font-size:${Math.round(big*.6)}px}.bo{font-weight:800;font-size:${Math.round(big*.5)}px;border:1.5px solid #000;padding:.4mm 2mm}.ob{font-size:${Math.round(big*.48)}px;line-height:1.2;overflow-wrap:anywhere;max-height:2.5em;overflow:hidden}.rd{font-size:${Math.round(big*.42)}px;margin-top:1mm}`)){
     L.forEach(r=>{feitas[r.id]={a:impAssin(r),d:r.data}});impGravar(feitas);
     toast(L.length+' ficha'+(L.length>1?'s':'')+' enviada'+(L.length>1?'s':'')+' para a impressora');
   }
@@ -1585,6 +1590,33 @@ $('impPapel').onchange=()=>{try{localStorage.setItem('res_papel',$('impPapel').v
 $('btImpLista').onclick=imprimirLista;
 $('btImpFichas').onclick=()=>imprimirFichas(false);
 $('btImpNovas').onclick=()=>imprimirFichas(true);
+/* Lembrete de imprimir (09/12/2026): a partir das 10h para as reservas do dia e das 17h para as da noite,
+   enquanto houver ficha de hoje que ainda não saiu neste computador. Confere a cada 5 min; "Agora não" esconde por 1 h. */
+let impHoje=[],impHojeMs=0;
+async function impLembreteConferir(){
+  const box=$('impLembrete');if(!box||$('telaReservas').classList.contains('hidden'))return;
+  const agora=new Date(),hm=String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0');
+  if(hm<'10:00'||hm>='23:00'){box.hidden=true;return}
+  let adiado=0;try{adiado=+localStorage.getItem('res_imp_adiar')||0}catch(e){}
+  if(Date.now()<adiado){box.hidden=true;return}
+  const h=hojeISO();
+  try{
+    if(reservas.some(r=>r.data===h)||$('fDe').value<=h&&$('fAte').value>=h)impHoje=reservas.filter(r=>r.data===h);
+    else if(Date.now()-impHojeMs>5*60e3){const d=await api('listarReservas',{de:h,ate:h,filtro_loja:$('fLoja').value});impHoje=d.reservas||[];impHojeMs=Date.now()}
+  }catch(e){return}
+  const feitas=impLer();
+  const vale=r=>!INATIVOS.includes(r.status)&&r.data===h&&(r.hora<CORTE_NOITE?true:hm>=CORTE_NOITE);
+  const ativas=impHoje.filter(vale).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  const novas=ativas.filter(r=>!feitas[r.id]||feitas[r.id].a!==impAssin(r));
+  if(!novas.length){box.hidden=true;return}
+  box.innerHTML=`<span>🖨️ <b>Hoje tem ${ativas.length} reserva${ativas.length>1?'s':''}</b> e ${novas.length===ativas.length?'nenhuma ficha foi impressa ainda':novas.length+' ficha'+(novas.length>1?'s':'')+' ainda não ${novas.length>1?"foram impressas":"foi impressa"}'}. Imprima para deixar nas mesas.</span>
+    <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn prim" id="impLemFichas">🧾 Imprimir as fichas de hoje</button><button type="button" class="btn" id="impLemLista">📋 Lista de hoje</button><button type="button" class="btn" id="impLemDepois">Agora não</button></span>`;
+  box.hidden=false;
+  $('impLemFichas').onclick=()=>{imprimirFichas(true,ativas);setTimeout(impLembreteConferir,1500)};
+  $('impLemLista').onclick=()=>{const v=visiveis;visiveis=()=>ativas;try{imprimirLista()}finally{visiveis=v}};
+  $('impLemDepois').onclick=()=>{try{localStorage.setItem('res_imp_adiar',String(Date.now()+3600e3))}catch(e){}box.hidden=true};
+}
+setInterval(impLembreteConferir,5*60e3);
 $('qrGrade').addEventListener('click',e=>{const p=e.target.closest('[data-png]');if(p)return baixarPng(p.dataset.png);const c=e.target.closest('[data-copiar]');if(c)copiar(c.dataset.copiar)});
 $('evLoja').onchange=desenharEnvios;
 $('evConteudo').addEventListener('click',e=>{const b=e.target.closest('[data-env]');if(b)acaoEnvio(b.closest('.env').dataset.k,b.dataset.env)});
