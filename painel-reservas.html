@@ -117,6 +117,11 @@ header .esp{flex:1}
 .stchip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .stchip.on{color:#fff;border-color:#55555c;background:var(--panel2)}
 
+.impBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-top:0;padding:10px 12px}
+.impBar .rot{font-weight:700;color:var(--muted);font-size:13px;margin-right:4px}
+.impBar select{width:auto;padding:8px 10px}
+.impBar details{flex-basis:100%;font-size:13px;color:var(--muted)}.impBar details summary{cursor:pointer}
+.impBar details ol{margin:6px 0 0;padding-left:20px;line-height:1.5}
 .lista{border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;overflow:hidden}
 .cab,.linha{display:grid;grid-template-columns:44px 1.5fr 1.1fr .9fr 1.15fr 1.1fr .6fr 1.4fr;gap:12px;align-items:center;padding:10px 12px}
 .cab{background:var(--panel);color:var(--muted);font-size:12px;font-weight:600;border-bottom:1px solid var(--line)}
@@ -372,6 +377,19 @@ header .esp{flex:1}
       <div class="grp busca"><label>Pesquisar</label><input class="campo" id="fBusca" placeholder="Nome, telefone, código ou mesa" style="width:100%"></div>
     </div>
     <div class="stchips" id="fStatus"></div>
+    <div class="impBar" id="impBar">
+      <span class="rot">🖨️ Imprimir na impressora do caixa:</span>
+      <button type="button" class="btn" id="btImpLista">📋 Lista</button>
+      <button type="button" class="btn" id="btImpFichas">🧾 Fichas das mesas</button>
+      <button type="button" class="btn" id="btImpNovas">🆕 Só as novas</button>
+      <select class="campo" id="impPapel" title="Largura do papel da impressora"><option value="80">Papel 80 mm</option><option value="58">Papel 58 mm</option></select>
+      <details><summary>Como deixar a impressora cortando cada ficha (fazer 1 vez no computador do caixa)</summary><ol>
+        <li>No Windows, abra <b>Impressoras e scanners</b>, clique na impressora térmica (Epson ou Bematech) e em <b>Preferências de impressão</b>.</li>
+        <li>No tamanho do papel, escolha o <b>rolo de 80 mm</b> (ou 58 mm, igual à chave ao lado).</li>
+        <li>Na opção de <b>corte do papel</b>, escolha <b>cortar no fim de cada página</b>. Salve.</li>
+        <li>Na hora de imprimir pelo painel: escolha essa impressora, <b>Margens: Nenhuma</b> e desmarque <b>Cabeçalhos e rodapés</b>. O navegador lembra para as próximas vezes.</li>
+      </ol></details>
+    </div>
     <div class="lista">
       <div class="cab"><div>Whats</div><div>Cliente</div><div>Pessoas</div><div>Data e hora</div><div>Status</div><div>Valor pago</div><div>Mesa</div><div>Observações</div></div>
       <div id="linhas"><div class="vazio">Carregando…</div></div>
@@ -1486,6 +1504,87 @@ $('fiLista').addEventListener('click',e=>{const b=e.target.closest('[data-f]');i
 $('fiFim').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){const id=b.closest('.fItem')&&b.closest('.fItem').dataset.id;if(id)acaoFila(id,b.dataset.f)}});
 $('qrFechar').onclick=()=>$('modalQr').classList.add('hidden');
 $('qrImprimir').onclick=imprimirQr;
+/* ======== IMPRESSÃO NA IMPRESSORA TÉRMICA DO CAIXA (lista do dia e fichas das mesas) ========
+   Combinado com o Robson em 09/12/2026: impressora de cupom (Epson/Bematech) ligada no computador do caixa.
+   Só o que está na tela (filtros) e ativo; fichas cortadas uma a uma pelo driver ("cortar no fim de cada página").
+   "Só as novas" lembra neste computador o que já saiu (muda o horário, a mesa ou as pessoas = sai de novo). */
+const IMP_CHAVE='res_impressas';
+function impLer(){try{return JSON.parse(localStorage.getItem(IMP_CHAVE)||'{}')}catch(e){return {}}}
+function impGravar(o){try{const lim=somaDias(hojeISO(),-3),n={};Object.keys(o).forEach(k=>{if(o[k].d>=lim)n[k]=o[k]});localStorage.setItem(IMP_CHAVE,JSON.stringify(n))}catch(e){}}
+const impAssin=r=>[r.data,r.hora,r.mesa||'',r.pessoas,r.salao||''].join('|');
+function impPapel(){try{return localStorage.getItem('res_papel')||'80'}catch(e){return '80'}}
+function impAniv(r){
+  if(/anivers/i.test(r.ocasiao||''))return true;
+  const a=String(r.aniversario||'');if(!/^\d{2}\/\d{2}$/.test(a)||!r.data)return false;
+  const ano=+r.data.slice(0,4),res=new Date(r.data+'T12:00:00');
+  return [ano-1,ano,ano+1].some(y=>Math.abs((new Date(y,+a.slice(3,5)-1,+a.slice(0,2),12)-res)/864e5)<=7);
+}
+function impLista(){
+  return visiveis().filter(r=>!INATIVOS.includes(r.status)).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora)||String(a.nome).localeCompare(String(b.nome)));
+}
+const impHora=h=>String(h||'').replace(':','h').replace(/h00$/,'h');
+const impLojaNome=r=>(lojaDe(r.loja_id)||{}).nome||r.loja_nome||'';
+function impAbrir(titulo,corpo,css){
+  const w=window.open('','_blank');if(!w){toast('Libere as janelas pop-up deste site para imprimir',true);return false}
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
+    *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000}
+    body{font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    ${css}</style></head><body>${corpo}<script>window.onload=function(){
+      var pg=document.querySelector('.pg[data-altura]');
+      if(pg){var mm=Math.ceil(pg.getBoundingClientRect().height/3.7795)+4,st=document.createElement('style');st.textContent='@page{size:'+pg.getAttribute('data-altura')+'mm '+mm+'mm;margin:0}';document.head.appendChild(st)}
+      document.querySelectorAll('.rs').forEach(function(e){var t=0;while(e.scrollWidth>e.clientWidth&&t++<20)e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)-1)+'px'});
+      setTimeout(function(){window.print()},200)};window.onafterprint=function(){setTimeout(function(){window.close()},300)};<\/script></body></html>`);
+  w.document.close();return true;
+}
+function imprimirLista(){
+  const L=impLista();if(!L.length)return toast('Nenhuma reserva ativa na lista para imprimir',true);
+  const W=+impPapel(),P=W===58?'52mm':'72mm',fs=W===58?11:12.5;
+  const dias=[...new Set(L.map(r=>r.data))],lojas=[...new Set(L.map(impLojaNome))];
+  let linhas=0;
+  const corpo=dias.map(d=>{
+    const doDia=L.filter(r=>r.data===d),pes=doDia.reduce((a,r)=>a+Number(r.pessoas||0),0);linhas+=doDia.length+3;
+    return `<div class="dia">${esc(brData(d))} · ${doDia.length} reserva${doDia.length>1?'s':''} · ${pes} pessoas</div>`+
+      doDia.map(r=>`<div class="ln"><b class="h">${impHora(r.hora)}</b><span class="n">${esc(String(r.nome||'').toUpperCase())}${impAniv(r)?' <b>★ANIV</b>':''}${r.tipo==='alacarte'?' <i>(à la carte)</i>':''}${lojas.length>1?'<small>'+esc(impLojaNome(r))+'</small>':''}</span><b class="p">${r.pessoas}p</b><span class="m">${r.mesa?'M'+esc(r.mesa):'M__'}</span></div>`).join('');
+  }).join('');
+  const alt=Math.max(60,30+linhas*7);
+  const titulo='Reservas '+(lojas.length===1?lojas[0]:'Dina Pizza');
+  impAbrir(titulo,`<div class="pg" data-altura="${W}"><div class="tt">DINA PIZZA · RESERVAS</div><div class="lj">${esc(lojas.join(', '))}</div>${corpo}<div class="rod">★ANIV = aniversariante · impresso ${new Date().toLocaleString('pt-BR').slice(0,17)}</div></div>`,
+    `@page{size:${W}mm ${alt}mm;margin:0}.pg{width:${P};margin:0 auto;padding:3mm 0;font-size:${fs}px}
+     .tt{font-weight:800;text-align:center;font-size:1.25em}.lj{text-align:center;margin-bottom:2mm}
+     .dia{border-top:1.5px dashed #000;border-bottom:1.5px dashed #000;padding:1mm 0;margin:2mm 0 1mm;font-weight:800;text-align:center}
+     .ln{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:1.5mm;padding:.8mm 0;border-bottom:.5px dotted #000;align-items:start}
+     .n{overflow-wrap:anywhere}.n small{display:block;font-size:.8em}.rod{margin-top:2mm;font-size:.8em;text-align:center}`);
+}
+function imprimirFichas(soNovas){
+  let L=impLista();const feitas=impLer();
+  if(soNovas)L=L.filter(r=>!feitas[r.id]||feitas[r.id].a!==impAssin(r));
+  if(!L.length)return toast(soNovas?'Nenhuma ficha nova: todas desta lista já foram impressas':'Nenhuma reserva ativa na lista para imprimir',soNovas?false:true);
+  const W=+impPapel(),P=W===58?'50mm':'70mm',H=W===58?72:84,big=W===58?20:26,rs=W===58?29:41;
+  const corpo=L.map(r=>`<div class="f">
+    <div class="rs">RESERVADO</div>
+    <div class="nm">${esc(String(r.nome||'').toUpperCase())}</div>
+    <div class="ms">MESA ${r.mesa?esc(r.mesa):'______'}</div>
+    <div class="hr">${impHora(r.hora)} · ${r.pessoas} pessoa${+r.pessoas===1?'':'s'}</div>
+    ${r.tipo==='alacarte'?'<div class="sl">À LA CARTE</div>':(r.salao?`<div class="sl">${esc(r.salao)}</div>`:'')}
+    ${impAniv(r)?'<div class="an">*** ANIVERSARIANTE ***</div>':''}
+    <div class="rd">${esc(impLojaNome(r))} · ${esc(brData(r.data).slice(0,5))} · ${esc(r.id)}</div></div>`).join('');
+  if(impAbrir('Fichas das mesas',corpo,
+    `@page{size:${W}mm ${H}mm;margin:0}
+     .f{width:${P};height:${H}mm;margin:0 auto;padding:3mm 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;text-align:center;page-break-after:always;break-after:page;overflow:hidden}
+     .f:last-child{page-break-after:auto;break-after:auto}
+     .rs{font-weight:900;font-size:${rs}px;line-height:1;letter-spacing:-.5px;width:100%;white-space:nowrap;border-bottom:2.5px solid #000;padding-bottom:1.5mm}
+     .nm{font-weight:900;font-size:${big}px;line-height:1.1;overflow-wrap:anywhere;max-height:3.4em;overflow:hidden}
+     .hr{font-weight:800;font-size:${Math.round(big*.85)}px}.ms{font-weight:900;font-size:${Math.round(big*.95)}px}
+     .sl{font-size:${Math.round(big*.55)}px}.an{font-weight:900;font-size:${Math.round(big*.6)}px}.rd{font-size:${Math.round(big*.42)}px;margin-top:1mm}`)){
+    L.forEach(r=>{feitas[r.id]={a:impAssin(r),d:r.data}});impGravar(feitas);
+    toast(L.length+' ficha'+(L.length>1?'s':'')+' enviada'+(L.length>1?'s':'')+' para a impressora');
+  }
+}
+$('impPapel').value=impPapel();
+$('impPapel').onchange=()=>{try{localStorage.setItem('res_papel',$('impPapel').value)}catch(e){}};
+$('btImpLista').onclick=imprimirLista;
+$('btImpFichas').onclick=()=>imprimirFichas(false);
+$('btImpNovas').onclick=()=>imprimirFichas(true);
 $('qrGrade').addEventListener('click',e=>{const p=e.target.closest('[data-png]');if(p)return baixarPng(p.dataset.png);const c=e.target.closest('[data-copiar]');if(c)copiar(c.dataset.copiar)});
 $('evLoja').onchange=desenharEnvios;
 $('evConteudo').addEventListener('click',e=>{const b=e.target.closest('[data-env]');if(b)acaoEnvio(b.closest('.env').dataset.k,b.dataset.env)});
