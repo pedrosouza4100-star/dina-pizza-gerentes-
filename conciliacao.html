@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=15"></script>
+<script src="conciliacao-extrato.js?v=16"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -331,6 +331,7 @@ function desenhar(){
       fb.map(g=>{ const v=g.itens.reduce((a,f)=>a+f.bruto,0), q=g.itens.reduce((a,f)=>a+f.qtd,0);
         return blocoAbre('aj','fora|'+g.k,esc(g.k),q+' venda(s) em '+g.itens.length+' loja(s)',rs(v),'<div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th class="n">Vendas</th><th class="n">Valor</th></tr>'
           +g.itens.map(f=>'<tr><td>'+esc(f.loja)+'</td><td class="n">'+f.qtd+'</td><td class="n">'+rs(f.bruto)+'</td></tr>').join('')+'</table></div>'); }).join('')); }
+  h+=antBlocoHtml();
   h+=extConferenciaHtml();
   document.getElementById('ajConteudo').innerHTML=h;
   telaNova();
@@ -354,7 +355,9 @@ async function extDeBuffer(nome,b){
     if(!ri.ok&&/não é o relatório/.test(ri.erro||'')) return CNCX.lerAds(linhas,f.name); // relatório de anúncios do iFood (03/12)
     return ri;
   }
-  const r=CNCX.lerOfx(extTextoDe(b),f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX nem relatório do iFood.'; return r;
+  const tx=extTextoDe(b);
+  if(/Identifica..o na Cielo/.test(tx)&&/antecipa/i.test(tx)) return CNCX.lerNegociacao(tx,f.name); // 10/12: relatório de negociação (antecipações) da Cielo, .csv
+  const r=CNCX.lerOfx(tx,f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX, relatório do iFood nem negociação da Cielo.'; return r;
 }
 async function extLer(files){
   const box=document.getElementById('extArqs'); if(!files||!files.length) return;
@@ -402,11 +405,11 @@ function extArqsDesenhar(){
   try{ ifpDesenhar(); }catch(e){ document.getElementById('ifp').innerHTML='<div class="erro">Não consegui montar o painel do iFood.</div>'; }
   const r=CNCX.resumoArquivos(EXT), box=document.getElementById('extArqs');
   const mes=c=>{ const p=String(c||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:esc(c); };
-  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ads'?'<b>Anúncios iFood</b> · '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · investido '+rs(a.investido)+(a.investido>0?' · ROAS '+String(a.roas).replace('.',',')+'x':' · sem anúncio no período'):a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
+  box.innerHTML=(r.length?'<div class="arqs">'+r.map((a,i)=>'<div class="arq"><span>'+(a.ok&&a.tipo==='ads'?'<b>Anúncios iFood</b> · '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · investido '+rs(a.investido)+(a.investido>0?' · ROAS '+String(a.roas).replace('.',',')+'x':' · sem anúncio no período'):a.ok&&a.tipo==='neg'?'<b>Cielo · antecipações</b> · negociadas de '+esc(a.de.slice(8)+'/'+a.de.slice(5,7))+' a '+esc(a.ate.slice(8)+'/'+a.ate.slice(5,7))+' · '+a.n+' antecipação(ões) · líquido '+rs(a.liquido):a.ok&&a.tipo==='ifood'?'<b>iFood</b> · perfil '+esc(a.perfil)+(a.loja?' · '+esc(a.loja):'')+(a.conta?' · conta '+esc(a.conta):'')+' · vendas de '+mes(a.competencia)+' · '+a.repasses+' repasse(s)'+(a.aviso?' · <b>'+esc(a.aviso)+'</b>':''):a.ok?'<b>'+esc(a.banco)+'</b> · conta final '+esc(a.contaFim)+(a.ifood?' · iFood':'')+' · '+esc(a.ini.slice(8)+'/'+a.ini.slice(5,7))+' a '+esc(a.fim.slice(8)+'/'+a.fim.slice(5,7))+' · '+a.linhas+' linhas':'<b>'+esc(a.arquivo)+'</b> · '+esc(a.erro))+'</span><a href="#" style="color:var(--gold)" onclick="extTirar('+i+');return false">tirar</a></div>').join('')+'</div>'
     +'<p class="muted" style="margin-top:8px;font-size:14px">Os arquivos ficam guardados só neste aparelho (não vão para o servidor) e somem sozinhos em '+EXT_DIAS+' dias. <a href="#" style="color:var(--gold)" onclick="extEsquecer();return false">Esquecer os arquivos deste aparelho</a></p>':'<p class="muted">Nenhum arquivo carregado.</p>');
-  const nO=EXT.filter(a=>a.ok&&!a.tipo).length, nI=EXT.filter(a=>a.ok&&a.tipo==='ifood').length, nA=EXT.filter(a=>a.ok&&a.tipo==='ads').length, nE=EXT.filter(a=>!a.ok).length;
+  const nO=EXT.filter(a=>a.ok&&!a.tipo).length, nI=EXT.filter(a=>a.ok&&a.tipo==='ifood').length, nA=EXT.filter(a=>a.ok&&a.tipo==='ads').length, nN=EXT.filter(a=>a.ok&&a.tipo==='neg').length, nE=EXT.filter(a=>!a.ok).length;
   { const r=document.getElementById('extCardRes'); if(r) r.innerHTML=EXT.length?(EXT.length+' arquivo(s) neste aparelho'+(nE?' · <b style="color:var(--danger)">'+nE+' com problema</b>':'')):'Extratos e relatórios ficam só neste aparelho: nada vai para o servidor.'; }
-  document.getElementById('arqResumo').innerHTML=EXT.length?(nO+' extrato(s) · '+nI+' relatório(s) do iFood · '+nA+' de anúncios'+(nE?' · <b style="color:var(--danger)">'+nE+' com problema (ver em Ajustes)</b>':'')):'';
+  document.getElementById('arqResumo').innerHTML=EXT.length?(nO+' extrato(s) · '+nI+' relatório(s) do iFood · '+nA+' de anúncios'+(nN?' · '+nN+' de antecipações da Cielo':'')+(nE?' · <b style="color:var(--danger)">'+nE+' com problema (ver em Ajustes)</b>':'')):'';
   document.getElementById('sugPer').innerHTML=extSugestaoHtml();
   if(AG) telaNova();
 }
@@ -500,20 +503,34 @@ function diaConferir(){ let v=document.getElementById('fDia').value; if(!v) retu
   DIA_FOCO=v; ANT_ABERTA=false;
   document.getElementById('fDe').value=diaDias(v)[0]; document.getElementById('fAte').value=v;
   document.querySelector('#abas [data-aba="pend"]').click(); carregar(); }
-function diaAnt(){ const e=expDeId('ant|'+DIA_FOCO); return e?Number(e.valor)||0:0; }
+// 10/12: antecipação do dia = a marcada pela Rosi; sem marcação, a do relatório de negociação da Cielo (achada no extrato pelo valor líquido)
+function antAuto(){ return CNCX.antecipacoes(EXT); }
+function diaAntAuto(){ const A=antAuto(), ds=diaDias(DIA_FOCO); return { valor:ds.reduce((s,d)=>s+(A.porDia[d]||0),0), negs:A.lista.filter(n=>ds.indexOf(n.dia)>=0) }; }
+function diaAnt(){ const e=expDeId('ant|'+DIA_FOCO); return e?Number(e.valor)||0:diaAntAuto().valor; }
 function expDeId(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]; return L.find(x=>x.id===id); }
 function diaCalc(){ return diaModo()?CNCX.diaSicredi(AG,confAtual(),DIA_FOCO,diaAnt(),diaDias(DIA_FOCO)):null; }
+// 10/12: antecipações da Cielo (relatório de negociação × extrato do Sicredi), por mês da antecipação
+function antBlocoHtml(){ const A=antAuto(); if(!A.lista.length) return '';
+  const meses={}; A.lista.forEach(n=>{ const m=(n.dia||'sem dia').slice(0,7); (meses[m]=meses[m]||[]).push(n); });
+  const nome=m=>/^\d{4}-\d{2}$/.test(m)?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+m.slice(5)-1]+'/'+m.slice(0,4):'não achadas no extrato';
+  const tot=A.lista.reduce((s,n)=>({a:s.a+n.antecipado,t:s.t+n.taxa,l:s.l+n.liquido}),{a:0,t:0,l:0}), semDia=A.lista.filter(n=>!n.dia).length;
+  return blocoAbre('aj','antec','Antecipações da Cielo',A.lista.length+' antecipação(ões) · taxa '+rs(tot.t)+' ('+(tot.a?String(Math.round(tot.t/tot.a*10000)/100).replace('.',','):'0')+'% do antecipado)'+(semDia?' · '+semDia+' sem o dia no extrato':''),semDia?'<span class="tag am">'+semDia+' sem extrato</span>':'<span class="tag vd">batem com o Sicredi</span>',
+    '<p class="muted" style="margin:0 0 6px">Do relatório "Sua negociação detalhada" da Cielo. Cada antecipação é achada no extrato do Sicredi pelo valor líquido (um Pix da CIELO S.A no dia em que foi feita).</p>'
+    +Object.keys(meses).sort().map(m=>{ const L=meses[m].sort((a,b)=>(a.dia||'')<(b.dia||'')?-1:1), s=L.reduce((x,n)=>({a:x.a+n.antecipado,t:x.t+n.taxa,l:x.l+n.liquido}),{a:0,t:0,l:0});
+      return '<div class="sub">'+nome(m)+' · antecipado '+rs(s.a)+' · taxa '+rs(s.t)+' ('+(s.a?String(Math.round(s.t/s.a*10000)/100).replace('.',','):'0')+'%) · entrou '+rs(s.l)+'</div><div class="tab-wrap"><table class="tab"><tr><th>Dia</th><th>Nº na Cielo</th><th class="n">Antecipado</th><th class="n">Taxa</th><th class="n">%</th><th class="n">Entrou no Sicredi</th><th>Vencimentos</th></tr>'
+        +L.map(n=>'<tr><td>'+(n.dia?dataBR(n.dia):'<span class="tag am">não achei</span>')+'</td><td>'+esc(n.id)+'</td><td class="n">'+nb(n.antecipado)+'</td><td class="n">'+nb(n.taxa)+'</td><td class="n">'+String(n.taxaPct).replace('.',',')+'%</td><td class="n">'+nb(n.liquido)+'</td><td class="muted">'+esc(n.pagtoDe.slice(8)+'/'+n.pagtoDe.slice(5,7))+' a '+esc(n.pagtoAte.slice(8)+'/'+n.pagtoAte.slice(5,7))+'</td></tr>').join('')+'</table></div>'; }).join('')
+    +(semDia&&A.temSicredi?'<div class="aviso" style="margin-top:8px">Não achei no extrato do Sicredi o dia de '+semDia+' antecipação(ões). Confira se o extrato carregado cobre a data da negociação.</div>':!A.temSicredi?'<div class="aviso" style="margin-top:8px">Escolha também o extrato do Sicredi para achar o dia de cada antecipação.</div>':'')); }
 function diaCardHtml(){ const r=diaCalc(); if(!r) return '';
-  const ant=expDeId('ant|'+DIA_FOCO), sit={bateu:['vd','bateu'],bateu_credito:['vd','bateu (com o crédito do dia)'],diferenca:['vm','diferença'],sem_extrato:['cz','falta o extrato']}[r.situacao];
+  const ant=expDeId('ant|'+DIA_FOCO), au=diaAntAuto(), sit={bateu:['vd','bateu'],bateu_credito:['vd','bateu (com o crédito do dia)'],diferenca:['vm','diferença'],sem_extrato:['cz','falta o extrato']}[r.situacao];
   const ds=diaDias(DIA_FOCO); let h=(DIA_AVISO?'<div class="aviso">'+esc(DIA_AVISO)+'</div>':'')+'<div class="card diac"><div class="tit">Sicredi · '+(ds.length>1?dataBR(ds[0])+' a '+dataBR(DIA_FOCO)+' (fim de semana entra na segunda)':dataBR(DIA_FOCO))+' · Pix e Cielo <span class="tag '+sit[0]+'">'+sit[1]+'</span></div>';
   if(r.situacao==='sem_extrato') return h+'<p class="muted">Escolha o extrato do Sicredi (.ofx) que tenha o dia '+dataBR(DIA_FOCO)+(r.fimExtrato?' (o extrato carregado vai até '+dataBR(r.fimExtrato)+')':'')+'.</p></div>';
   h+='<div class="lin"><span>Pix das vendas</span><b>'+rs(r.pix)+'</b></div><div class="lin"><span>Débito da Cielo (vendas do dia útil anterior)</span><b>'+rs(r.debito)+'</b></div>'
     +'<div class="lin"><span><b>Tinha que cair</b></span><b>'+rs(r.esperado)+'</b></div>'
     +'<div class="lin"><span>Caiu no Sicredi (Cielo e Pix, '+r.qtd+' lançamento(s))</span><b>'+rs(r.caiu)+'</b></div>'
-    +'<div class="lin"><span>Antecipação do crédito marcada'+(ant&&ant.nota?' · '+esc(ant.nota):'')+'</span><b>'+(r.antecipacao?'− '+rs(r.antecipacao):'—')+'</b></div>'
+    +'<div class="lin"><span>Antecipação do crédito'+(ant?' (marcada'+(ant.nota?' · '+esc(ant.nota):'')+')':(au.negs.length?' (relatório da Cielo: '+au.negs.map(n=>'nº '+esc(n.id)+', taxa '+rs(n.taxa)+' = '+String(n.taxaPct).replace('.',',')+'%').join('; ')+')':''))+'</span><b>'+(r.antecipacao?'− '+rs(r.antecipacao):'—')+'</b></div>'
     +'<div class="lin"><span><b>Diferença</b> (caiu − antecipação − tinha que cair)</span><b style="color:var(--'+(r.situacao==='diferenca'?'danger':'green')+')">'+(r.dif>0?'+ ':r.dif<0?'− ':'')+rs(Math.abs(r.dif))+'</b></div>'
     +'<p class="muted" style="margin:8px 0 0;font-size:.82rem">Crédito da Cielo que venceria neste dia: '+rs(r.credito)+'. Ele fica fora da conta porque normalmente já foi antecipado'+(r.situacao==='bateu_credito'?'; neste dia ele caiu sem antecipar e a conta bate com ele':'')+'.</p>';
-  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(ant?'<button class="btn sec peq" onclick="antDesfazer()">Desfazer a antecipação</button>':'<button class="btn peq" onclick="ANT_ABERTA=!ANT_ABERTA;telaNova()">Marcar antecipação deste dia</button>')+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(ant?'<button class="btn sec peq" onclick="antDesfazer()">Desfazer a antecipação marcada</button>':au.negs.length?'':'<button class="btn peq" onclick="ANT_ABERTA=!ANT_ABERTA;telaNova()">Marcar antecipação deste dia</button>')+'</div>';
   if(ANT_ABERTA&&!ant) h+='<div class="fm"><label for="antV">Quanto entrou de antecipação neste dia (R$)</label><input id="antV" inputmode="decimal" placeholder="Ex.: 25000,00"><label for="antN">Nota (opcional)</label><input id="antN" maxlength="300" placeholder="Ex.: antecipei pelo app da Cielo às 10h"><div style="display:flex;gap:8px"><button class="btn peq" onclick="antSalvar()">Salvar</button><button class="btn sec peq" onclick="ANT_ABERTA=false;telaNova()">Cancelar</button></div><div class="d" id="antMsg"></div></div>';
   return h+'</div>'; }
 async function antSalvar(){ const v=Number(String(document.getElementById('antV').value).replace(/\./g,'').replace(',','.')), msg=document.getElementById('antMsg');
