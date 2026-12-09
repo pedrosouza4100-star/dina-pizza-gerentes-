@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=12"></script>
+<script src="conciliacao-extrato.js?v=13"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -653,25 +653,27 @@ function ifpDesenhar(){
   h+=ifpSoIfoodHtml(P)+ifpProvaHtml(P)+ifpMemoriaHtml(P);
   box.innerHTML=h+'</div>';
 }
-// 09/12 (Robson): lojas que só têm entrega do iFood, comparadas por pedido (mostrar ao iFood por que lojas iguais pagam diferente)
+// 09/12 (Robson): perfis com entrega do iFood, comparados por pedido (mostrar ao iFood por que lojas iguais pagam diferente)
 function ifpSoIfoodHtml(P){ const A=P.soIfood||[]; if(A.length<2) return '';
+  const nmH=x=>esc(x.loja)+'<br><span class="muted" style="font-weight:400">perfil '+esc(x.perfil)+'</span>', nmT=x=>esc(x.loja)+' (perfil '+esc(x.perfil)+')';
   const lin=(nome,f,dest)=>'<tr><td>'+nome+'</td>'+A.map(x=>'<td class="n"'+(dest&&dest(x)?' style="font-weight:800;color:var(--danger)"':'')+'>'+f(x)+'</td>').join('')+'</tr>';
-  const minI=Math.min(...A.map(x=>x.cupomIfood)), maxC=Math.max(...A.map(x=>x.custoIfoodPct)), minE=Math.min(...A.map(x=>x.entCobrada));
+  const minI=Math.min(...A.map(x=>x.cupomIfood)), maxI=Math.max(...A.map(x=>x.cupomIfood)), maxC=Math.max(...A.map(x=>x.custoIfoodPct)), minE=Math.min(...A.map(x=>x.entCobrada)), maxE=Math.max(...A.map(x=>x.entCobrada));
   const notas=[];
-  A.forEach(x=>{ if(x.planoAlt) notas.push('<b>'+esc(x.loja)+'</b> paga comissão de '+ifpPc(x.comPct)+' fixa, sem "valor flexível". As outras pagam 11% + valor flexível (taxa fixa por pedido, média de '+rs(x.planoAlt.flexMedio)+'). Esse plano fica mais barato a partir de pedidos de '+rs(x.planoAlt.empateTicket)+'; no pedido médio de '+rs(x.ticket)+', '+esc(x.loja)+' pagaria '+rs(x.planoAlt.economiaPedido)+' a menos por pedido ('+rs(x.planoAlt.economiaMes)+' no mês).'); });
-  const mI=A.filter(x=>x.cupomIfood===minI)[0]; if(mI&&A.some(x=>x.cupomIfood>minI+1)) notas.push('O iFood colocou menos cupom em <b>'+esc(mI.loja)+'</b>: '+rs(mI.cupomIfood)+' por pedido, contra até '+rs(Math.max(...A.map(x=>x.cupomIfood)))+' nas outras.');
-  const mE=A.filter(x=>x.entCobrada===minE)[0]; if(mE&&A.some(x=>x.entCobrada>minE+1)) notas.push('A entrega cobrada pelo iFood é mais barata em <b>'+esc(mE.loja)+'</b>: '+rs(mE.entCobrada)+' por pedido, contra até '+rs(Math.max(...A.map(x=>x.entCobrada)))+' nas outras.');
-  A.forEach(x=>{ if(x.gratisPct>=20) notas.push('<b>'+esc(x.loja)+'</b>: em '+ifpPc(x.gratisPct)+' dos pedidos ('+x.gratis+') a entrega saiu grátis para o cliente, paga pela loja ('+rs(x.cupomEntregaLoja)+' no mês). É decisão da loja, não taxa do iFood: conferir no portal quem ligou.'); });
-  A.forEach(x=>{ if(x.anunciosPct>=20) notas.push('<b>'+esc(x.loja)+'</b>: a taxa do iFood está normal; o que derruba a loja são os anúncios ('+ifpPc(x.anunciosPct)+' das vendas).'); });
-  return '<div class="ifp-ent"><div class="tit" style="margin-top:18px;font-size:15px">Lojas com entrega do iFood · por pedido · '+ifpMes(P.mes)+'</div><p class="muted" style="margin:0 0 6px">Lojas que só têm perfil com entrega feita pelo iFood. Valores em R$ por pedido entregue (sem os cancelados), somados pedido a pedido no relatório de conciliação.</p>'
-    +'<div class="tab-wrap"><table class="tab"><tr><th>Por pedido</th>'+A.map(x=>'<th class="n">'+esc(x.loja)+'</th>').join('')+'</tr>'
+  A.forEach(x=>{ if(x.planoAlt) notas.push('<b>'+nmT(x)+'</b> paga comissão de '+ifpPc(x.comPct)+' fixa, sem "valor flexível". Os outros perfis pagam 11% + valor flexível (taxa fixa por pedido de R$ 3,99 a R$ 9,99; média de '+rs(x.planoAlt.flexMedio)+'). Esse plano fica mais barato a partir de pedidos de '+rs(x.planoAlt.empateTicket)+'; no pedido médio de '+rs(x.ticket)+', pagaria '+rs(x.planoAlt.economiaPedido)+' a menos por pedido ('+rs(x.planoAlt.economiaMes)+' em '+x.pedidos+' pedidos no mês). Perguntar: por que este perfil está em outro plano e o que define o valor flexível de cada pedido.'); });
+  const mI=A.filter(x=>x.cupomIfood===minI)[0]; if(mI&&maxI>minI+1) notas.push('O iFood colocou menos cupom em <b>'+nmT(mI)+'</b>: '+rs(mI.cupomIfood)+' por pedido ('+rs(mI.cupomIfoodMes)+' no mês), contra até '+rs(maxI)+' por pedido nos outros perfis.');
+  const mE=A.filter(x=>x.entCobrada===minE)[0]; if(mE&&maxE>minE+1) notas.push('A entrega cobrada pelo iFood vai de '+rs(minE)+' por pedido em <b>'+nmT(mE)+'</b> até '+rs(maxE)+' por pedido. Perguntar como o iFood calcula a taxa de entrega de cada perfil.');
+  A.forEach(x=>{ if(x.gratisPct>=20) notas.push('<b>'+nmT(x)+'</b>: em '+ifpPc(x.gratisPct)+' dos pedidos ('+x.gratis+') a entrega saiu grátis para o cliente, paga pela loja ('+rs(x.cupomEntregaLoja)+' no mês). É decisão da loja, não taxa do iFood: conferir no portal quem ligou.'); });
+  A.forEach(x=>{ if(x.anunciosPct>=20) notas.push('<b>'+nmT(x)+'</b>: a taxa do iFood está na média; o que derruba o perfil são os anúncios ('+ifpPc(x.anunciosPct)+' das vendas).'); });
+  return '<div class="ifp-ent"><div class="tit" style="margin-top:18px;font-size:15px">Perfis com entrega do iFood · por pedido · '+ifpMes(P.mes)+'</div><p class="muted" style="margin:0 0 6px">Todos os perfis em que a entrega é feita pelo iFood. Valores em R$ por pedido entregue (sem os cancelados), somados pedido a pedido no relatório de conciliação do iFood. Do perfil mais barato para o mais caro.'+(A.some(x=>x.mista)?' Capão Raso e Água Verde também têm perfil de entrega própria, que não entra aqui.':'')+'</p>'
+    +'<div class="tab-wrap"><table class="tab"><tr><th>Por pedido</th>'+A.map(x=>'<th class="n">'+nmH(x)+'</th>').join('')+'</tr>'
     +lin('Pedidos no mês',x=>x.pedidos)+lin('Valor médio do pedido',x=>nb(x.ticket))
     +lin('Comissão fixa',x=>nb(x.comFixa)+' <span class="muted">('+ifpPc(x.comPct)+')</span>',x=>!!x.planoAlt)+lin('"Valor flexível"',x=>nb(x.flex))+lin('Comissão total',x=>nb(x.comissao))
     +lin('Taxa de transação',x=>nb(x.transacao))+lin('Entrega cobrada pelo iFood',x=>nb(x.entCobrada))+lin('Entrega paga pelo cliente',x=>nb(x.entCliente))
     +lin('Entrega paga pela Dina',x=>nb(x.entDina),x=>x.gratisPct>=20)+lin('Pedidos com entrega grátis (paga pela loja)',x=>ifpPc(x.gratisPct),x=>x.gratisPct>=20)
-    +lin('Cupom pago pela Dina',x=>nb(x.cupomDina))+lin('Cupom pago pelo iFood',x=>nb(x.cupomIfood),x=>x.cupomIfood===minI&&A.some(y=>y.cupomIfood>minI+1))
+    +lin('Cupom pago pela Dina',x=>nb(x.cupomDina))+lin('Cupom pago pelo iFood',x=>nb(x.cupomIfood),x=>x.cupomIfood===minI&&maxI>minI+1)
     +lin('<b>Custo do iFood</b> (comissão + transação + entrega paga pela Dina)',x=>'<b>'+ifpPc(x.custoIfoodPct)+'</b>',x=>x.custoIfoodPct===maxC)
-    +lin('Anúncios (% das vendas)',x=>ifpPc(x.anunciosPct),x=>x.anunciosPct>=20)+lin('Sobra de cada R$ 100',x=>'R$ '+nb(x.sobra),x=>x.sobra<P.sobraMin)
+    +lin('Custo do iFood no mês (R$)',x=>nb(x.custoIfoodMes))
+    +lin('Anúncios (% das vendas do perfil)',x=>ifpPc(x.anunciosPct),x=>x.anunciosPct>=20)+lin('Sobra de cada R$ 100 (perfil)',x=>'R$ '+nb(x.sobra),x=>x.sobra<P.sobraMin)
     +'</table></div>'+(notas.length?'<div class="tit" style="margin-top:12px;font-size:14px">O que levar para o iFood</div><ul style="margin:4px 0 0 18px;padding:0;line-height:1.55">'+notas.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'')+'</div>'; }
 function ifpProvaHtml(P){ const nOk=P.provas.filter(x=>x.ok).length;
   return '<details class="grp noimp" style="margin-top:14px"><summary><div><div class="gn">'+(P.provaOk?'✔ A conta fecha':'✖ A conta não fecha')+'</div><div class="gv">Vendas − custos = dinheiro recebido (repasse + pago na entrega), conferido por outro caminho em '+nOk+' de '+P.provas.length+' perfis</div></div><div class="gd">'+(P.provaOk?'<span class="tag vd">ok</span>':'<span class="tag vm">conferir</span>')+'</div></summary><div class="corpo">'
