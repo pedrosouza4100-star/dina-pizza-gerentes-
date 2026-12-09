@@ -123,7 +123,8 @@
     // 03/12: resumo do mês inteiro (painel do iFood): tudo do relatório, sem olhar a data do repasse
     const res = { vendas: 0, base11: 0, entradas: 0, comissao: 0, transacao: 0, entrega: 0, anuncios: 0, taxaServico: 0, promocoes: 0, conveniencia: 0, outros: 0, promoLoja: 0, promoDeliv: 0, naEntrega: 0, repasse: 0, pctComissao: {} };
     let perfil = '', comp = '', n = 0;
-    const pedV = {}, pedC = {}; // 04/12: pedidos com venda e pedidos cancelados inteiros (entrega própria = R$ por pedido entregue)
+    const pedV = {}, pedC = {}, baseP = {}, base11P = {}; // 09/12: base da comissão por pedido (cancelado inteiro = zero; nunca negativa)
+    // 04/12: pedidos com venda e pedidos cancelados inteiros (entrega própria = R$ por pedido entregue)
     for (let i = 1; i < linhas.length; i++) {
       const l = linhas[i]; if (!l || !l.length) continue;
       const p = String(l[c('loja_id_curto')] === '' ? '' : l[c('loja_id_curto')]).replace(/\.0+$/, '');
@@ -132,9 +133,11 @@
       const imp = String(l[c('impacto_no_repasse')]).toUpperCase();
       if (c('pedido_associado_ifood') >= 0 && c('fato_gerador') >= 0 && l[c('pedido_associado_ifood')]) { const fg = String(l[c('fato_gerador')]), pd = String(l[c('pedido_associado_ifood')]); if (/^Venda/i.test(fg)) pedV[pd] = 1; else if (/^Cancelamento Total/i.test(fg)) pedC[pd] = 1; }
       { const tp = String(l[c('tipo_lancamento')]), ds = String(l[c('descricao_lancamento')]), vv = numero(l[c('valor')]);
-        // 09/12 (revisão): a base da comissão é o valor do pedido depois do cupom da loja e antes do cupom do iFood; no cancelamento ela volta (subtrai)
-        if (ds === 'Comissão do iFood') { const cn = /^Cancel/i.test(String(l[c('fato_gerador')] || '')) ? -1 : 1, bc = c('base_calculo') >= 0 ? numero(l[c('base_calculo')]) * cn : 0, pc = c('percentual_taxa') >= 0 ? String(Math.round(numero(l[c('percentual_taxa')]) * 1000) / 10) : '';
-          res.vendas = n2(res.vendas + bc); if (pc === '11') res.base11 = n2(res.base11 + bc); if (pc && cn > 0) res.pctComissao[pc] = (res.pctComissao[pc] || 0) + 1; }
+        // 09/12 (revisão): a base da comissão é o valor do pedido depois do cupom da loja e antes do cupom do iFood. O sinal vem do valor da comissão:
+        // comissão cobrada (valor negativo) = venda, soma a base; comissão devolvida (valor positivo, cancelamento total ou parcial) = tira a base (o parcial já vem com a base negativa)
+        if (ds === 'Comissão do iFood') { const cn = vv > 0 ? -1 : 1, bc = c('base_calculo') >= 0 ? Math.abs(numero(l[c('base_calculo')])) * cn : 0, pc = c('percentual_taxa') >= 0 ? String(Math.round(numero(l[c('percentual_taxa')]) * 1000) / 10) : '';
+          const pdk = c('pedido_associado_ifood') >= 0 && l[c('pedido_associado_ifood')] ? String(l[c('pedido_associado_ifood')]) : '_' + i;
+          baseP[pdk] = n2((baseP[pdk] || 0) + bc); if (pc === '11') base11P[pdk] = n2((base11P[pdk] || 0) + bc); if (pc && cn > 0) res.pctComissao[pc] = (res.pctComissao[pc] || 0) + 1; }
         if (imp === 'SIM') { let kk = compIfood(tp, ds); if (kk === 'outros' && /conveni/i.test(ds)) kk = 'conveniencia'; res[kk] = n2(res[kk] + vv); res.repasse = n2(res.repasse + vv); }
         else if (/^Promoção custeada pela loja no delivery/i.test(ds)) res.promoDeliv = n2(res.promoDeliv - vv);
         else if (/^Promoção custeada pela loja/i.test(ds)) res.promoLoja = n2(res.promoLoja - vv);
@@ -148,6 +151,7 @@
     }
     if (!perfil) return { ok: false, arquivo: nomeArquivo || '', erro: 'não achei o número do perfil do iFood nesse relatório.' };
     res.pedidos = Object.keys(pedV).filter(function (pd) { return !pedC[pd]; }).length;
+    Object.keys(baseP).forEach(function (pd) { if (pedC[pd]) return; res.vendas = n2(res.vendas + Math.max(0, baseP[pd])); res.base11 = n2(res.base11 + Math.max(0, base11P[pd] || 0)); });
     const pf = perfis[perfil] || {}, ct = contas[pf.conta] || {};
     return { ok: true, tipo: 'ifood', arquivo: nomeArquivo || '', perfil: perfil, loja: pf.loja || '', conta: pf.conta || '', contaNome: ct.nome || '',
       competencia: comp, repasses: rep, lancamentos: n, resumo: res, aviso: pf.conta ? '' : 'perfil ' + perfil + ' não está na lista de perfis' };
@@ -195,7 +199,7 @@
       if (!p && lojasFiltro && lojasFiltro.length) { const fora = Object.keys(rels).some(function (k) { const r = rels[k]; return r.competencia === mes && lojasFiltro.indexOf(r.loja) < 0 && Math.abs(-r.resumo.anuncios - a.investido) < 0.01; }); if (fora) return; }
       ads.push({ a: a, perfil: p });
     });
-    const lojas = {}, linhasAds = [], semAdsPerfil = {};
+    const lojas = {}, linhasAds = [], semAdsPerfil = {}, provas = [], mem = { base: 0, comissao: 0, transacao: 0, entregaBruta: 0, entCliente: 0, conveniencia: 0, promoDeliv: 0, repasse: 0, naEntrega: 0, pedidos: 0 };
     Object.keys(porPerfil).forEach(function (p) {
       const r = porPerfil[p].resumo, lj = porPerfil[p].loja || ('perfil ' + p), L = lojas[lj] || (lojas[lj] = { loja: lj, vendas: 0, recebido: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, servico: 0, taxas: 0, entregaIfood: 0, ajustes: 0, entregaPropria: 0, pedidosProprios: 0, perfis: [], ads: [] });
       // 09/12 (revisão do Robson, conta que fecha no centavo): vendas = valor do pedido a preço de cardápio (base da comissão + cupom pago pela loja), sem os cancelados;
@@ -204,10 +208,20 @@
       // 04/12 (Robson): entrega própria é grátis para o cliente e a Dina paga (média R$ 9,70 por pedido, editável); perfil com entrega do iFood fica fora; pedido cancelado inteiro fica fora
       const entIfood = (perfis[p] || {}).taxa === 20.6, pedProp = entIfood ? 0 : (r.pedidos || 0), entProp = n2(pedProp * (entregaRs || 0));
       const vendas = n2(r.vendas + r.promoLoja), recebido = n2(r.repasse + r.naEntrega), anunc = n2(-r.anuncios);
-      const resto = n2(recebido - (r.vendas + r.comissao + r.transacao + r.entrega + r.conveniencia + r.anuncios + r.outros));
-      const taxas = n2(-r.comissao - r.transacao - r.conveniencia), entIf = n2(-r.entrega - (entIfood ? resto : 0)), ajustes = n2(r.outros + (entIfood ? 0 : resto));
+      // a taxa de conveniência do parcelamento é paga pelo cliente (está na entrada) e o iFood retém: como a taxa de serviço, não é custo da Dina
+      const resto = n2(recebido - (r.vendas + r.comissao + r.transacao + r.entrega + r.anuncios + r.outros));
+      const taxas = n2(-r.comissao - r.transacao), entIf = n2(-r.entrega - (entIfood ? resto : 0)), ajustes = n2(r.outros + (entIfood ? 0 : resto));
       const custo = n2(vendas - recebido + entProp);
       semAdsPerfil[p] = vendas ? (custo - anunc) / vendas : 0;
+      // 09/12: PROVA independente. Vendas por outro caminho: o que o cliente pagou (entrada no app e na entrega) − taxa de serviço − parcelamento + cupom do iFood.
+      // Entrega própria: tem que bater com a base da comissão. Entrega do iFood: a parte da entrega paga pelo cliente tem que ficar entre zero e o que o iFood cobrou.
+      const viaDin = n2(r.entradas + r.naEntrega + r.taxaServico + r.conveniencia + r.promocoes), difV = n2(viaDin - r.vendas), tolV = Math.max(50, Math.abs(r.vendas) * 0.005);
+      const nomeP = lj + ' · ' + p;
+      if (entIfood) { const okE = resto >= -5 && resto <= -r.entrega + 5; provas.push({ perfil: p, loja: lj, ok: okE, texto: nomeP + ': entrega paga pelo cliente ' + resto.toFixed(2) + ' de ' + (-r.entrega).toFixed(2) + ' cobrados pelo iFood' }); }
+      else provas.push({ perfil: p, loja: lj, ok: Math.abs(difV) <= tolV, texto: nomeP + ': vendas pela comissão ' + r.vendas.toFixed(2) + ' × pelo dinheiro do cliente ' + viaDin.toFixed(2) + ' (diferença ' + difV.toFixed(2) + ')' });
+      const somaPartes = n2(taxas + entIf + r.promoLoja + anunc + entProp - ajustes); if (Math.abs(somaPartes - custo) > 0.02) provas.push({ perfil: p, loja: lj, ok: false, texto: nomeP + ': as partes somam ' + somaPartes + ' e o custo é ' + custo });
+      mem.base = n2(mem.base + r.vendas); mem.comissao = n2(mem.comissao - r.comissao); mem.transacao = n2(mem.transacao - r.transacao); mem.entregaBruta = n2(mem.entregaBruta - r.entrega); mem.entCliente = n2(mem.entCliente + (entIfood ? resto : 0));
+      mem.conveniencia = n2(mem.conveniencia - r.conveniencia); mem.promoDeliv = n2(mem.promoDeliv + (r.promoDeliv || 0)); mem.repasse = n2(mem.repasse + r.repasse); mem.naEntrega = n2(mem.naEntrega + r.naEntrega); mem.pedidos += (r.pedidos || 0);
       L.vendas = n2(L.vendas + vendas); L.recebido = n2(L.recebido + recebido); L.custo = n2(L.custo + custo); L.anuncios = n2(L.anuncios + anunc); L.promoLoja = n2(L.promoLoja + r.promoLoja);
       L.invest = n2(L.anuncios + L.promoLoja); L.ifood = n2(L.ifood + r.promocoes); L.servico = n2(L.servico - r.taxaServico); L.perfis.push(p);
       L.taxas = n2(L.taxas + taxas); L.entregaIfood = n2(L.entregaIfood + entIf); L.ajustes = n2(L.ajustes + ajustes); L.entregaPropria = n2(L.entregaPropria + entProp); L.pedidosProprios += pedProp;
@@ -241,7 +255,7 @@
     tot.parteIfood = (tot.ifood + tot.invest) ? Math.round(tot.ifood / (tot.ifood + tot.invest) * 100) : 0;
     const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p] && !(lojasFiltro && lojasFiltro.length && lojasFiltro.indexOf(perfis[p].loja) < 0); }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
     const semAds = Object.keys(porPerfil).filter(function (p) { return porPerfil[p].resumo.anuncios < 0 && !linhasAds.some(function (x) { return x.perfil === p; }); }).map(function (p) { return p + ' (' + porPerfil[p].loja + ')'; });
-    return { mes: mes, meses: lista, cmv: cmvPct, entregaRs: entregaRs || 0, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
+    return { mes: mes, meses: lista, cmv: cmvPct, entregaRs: entregaRs || 0, provas: provas, provaOk: provas.every(function (x) { return x.ok; }), mem: mem, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
       adsNaoLigados: ads.filter(function (x) { return !x.perfil; }).map(function (x) { return x.a; }), adsZerados: adsSem.length, semRelatorio: semRel, semAnuncio: semAds };
   }
   // quarta-feira da semana de pagamento do iFood em que a entrada cai (entra de quarta até a terça seguinte)

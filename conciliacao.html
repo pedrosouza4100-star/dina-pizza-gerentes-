@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=9"></script>
+<script src="conciliacao-extrato.js?v=10"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -153,6 +153,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
   #ifp .rk tr{break-inside:avoid}
   #ifp .ifp-nums{grid-template-columns:repeat(3,1fr)}
   #ifp .ifp-sep{grid-template-columns:repeat(3,1fr)}
+  #ifp .ifp-mem{break-before:page;page-break-before:always}
   .noimp{display:none!important}
   .soimp{display:flex!important;align-items:center;gap:10px;margin-bottom:10px}
   .soimp img{height:42px}
@@ -599,7 +600,9 @@ function ifpDesenhar(){
     +'<div class="ctl noimp">'+(P.meses.length>1?'<div><label for="ifpMes">Mês</label><select id="ifpMes" onchange="IFP_MES=this.value;ifpDesenhar()">'+P.meses.map(m=>'<option value="'+m+'"'+(m===P.mes?' selected':'')+'>'+ifpMes(m)+'</option>').join('')+'</select></div>':'')
     +'<div><label for="ifpEnt">Entrega própria (R$ por pedido)</label><input id="ifpEnt" type="number" min="0" max="100" step="0.1" value="'+P.entregaRs+'" onchange="ifpEnt(this.value)"></div>'
     +'<div><label for="ifpCmv">CMV médio (%)</label><input id="ifpCmv" type="number" min="0" max="90" step="0.5" value="'+P.cmv+'" onchange="ifpCmv(this.value)"></div>'
-    +'<div><button class="btn" onclick="window.print()">Gerar PDF para reunião</button></div></div></div>';
+    +'<div>'+(P.provaOk?'<button class="btn" onclick="window.print()">Gerar PDF para reunião</button>':'<button class="btn" disabled style="opacity:.5;cursor:not-allowed" title="A conta não fechou">PDF bloqueado</button>')+'</div></div></div>';
+  // 09/12: prova da conta. Se não fechar, avisa em vermelho e o PDF não sai
+  if(!P.provaOk) h+='<div class="erro" style="margin-top:10px"><b>A conta não fechou. Não use estes números.</b> '+P.provas.filter(x=>!x.ok).map(x=>esc(x.texto)).join(' · ')+'</div>';
   // 09/12 (revisão): vendas a preço de cardápio; custo = vendas − o que a Dina recebeu + entrega própria (fecha no centavo)
   h+='<div class="ifp-nums">'
     +'<div><div class="r">Vendas no iFood (preço de cardápio)</div><div class="v">'+rs(T.vendas)+'</div><div class="s">pedidos do mês sem os cancelados, antes dos cupons da Dina · a Dina recebeu '+rs(T.recebido)+'</div></div>'
@@ -644,8 +647,35 @@ function ifpDesenhar(){
   const adsLista=EXT.filter(x=>x.ok&&x.tipo==='ads');
   P.adsNaoLigados.forEach(a=>{ const i=adsLista.indexOf(a); av.push('O relatório de anúncios "'+esc(a.arquivo)+'" (investido '+rs(a.investido)+') não bate com nenhum perfil. De qual perfil é? <select class="noimp" style="width:auto" onchange="ifpEscolher('+i+',this.value)"><option value="">escolher</option>'+Object.keys(cfg.perfis).map(p=>'<option value="'+p+'">'+esc(cfg.perfis[p].loja)+' · '+p+'</option>').join('')+'</select>'); });
   if(av.length) h+=av.map(t=>'<div class="aviso" style="margin-top:10px">'+t+'</div>').join('');
+  h+=ifpProvaHtml(P)+ifpMemoriaHtml(P);
   box.innerHTML=h+'</div>';
 }
+function ifpProvaHtml(P){ const nOk=P.provas.filter(x=>x.ok).length;
+  return '<details class="grp noimp" style="margin-top:14px"><summary><div><div class="gn">'+(P.provaOk?'✔ A conta fecha':'✖ A conta não fecha')+'</div><div class="gv">Vendas − custos = dinheiro recebido (repasse + pago na entrega), conferido por outro caminho em '+nOk+' de '+P.provas.length+' perfis</div></div><div class="gd">'+(P.provaOk?'<span class="tag vd">ok</span>':'<span class="tag vm">conferir</span>')+'</div></summary><div class="corpo">'
+    +'<p class="muted" style="margin:0 0 6px">Perfil de entrega própria: as vendas pela base da comissão têm que bater com o dinheiro que o cliente pagou (menos a taxa de serviço e o parcelamento, mais o cupom do iFood). Perfil com entrega do iFood: a parte da entrega paga pelo cliente tem que ficar entre zero e o que o iFood cobrou.</p>'
+    +P.provas.map(x=>'<div class="aj-l"><div class="d">'+(x.ok?'✔ ':'✖ ')+esc(x.texto)+'</div></div>').join('')+'</div></details>'; }
+// 09/12: memória de cálculo (de onde vem cada número do PDF); sai como última página do PDF
+function ifpMemoriaHtml(P){ const T=P.tot, M=P.mem, ln=(a,b,v,f)=>'<tr'+(f?' style="font-weight:800"':'')+'><td>'+a+'</td><td class="muted">'+b+'</td><td class="n" style="white-space:nowrap">'+v+'</td></tr>';
+  return '<div class="ifp-mem"><div class="tit" style="margin-top:18px;font-size:15px">Memória de cálculo · '+ifpMes(P.mes)+(LOJAS_SEL.length===LOJAS_TODAS.length?'':' · '+esc(lojasNome()))+'</div><p class="muted" style="margin:0 0 6px">De onde vem cada número, direto do relatório de conciliação do iFood (Portal do Parceiro › Financeiro).</p>'
+    +'<div class="tab-wrap"><table class="tab"><tr><th>Número</th><th>De onde vem</th><th class="n">R$</th></tr>'
+    +ln('Base da comissão','linhas "Comissão do iFood": venda soma, devolução tira; pedido cancelado inteiro fica zero',rs(M.base))
+    +ln('+ Cupons pagos pela Dina','linhas "Promoção custeada pela loja" (sem as de entrega)',rs(T.promoLoja))
+    +ln('= Vendas a preço de cardápio','',rs(T.vendas),1)
+    +ln('Repasse','todas as linhas com "impacto no repasse" = SIM',rs(M.repasse))
+    +ln('+ Pago na entrega','linhas "Entrada Financeira" com impacto NÃO (dinheiro ou máquina da loja)',rs(M.naEntrega))
+    +ln('= Dinheiro que a Dina recebeu','',rs(T.recebido),1)
+    +ln('Comissão','linhas "Comissão do iFood" e "Comissão iFood – valor flexível"',rs(M.comissao))
+    +ln('Taxa de transação','linhas "Taxa de transação" (pagamento online)',rs(M.transacao))
+    +ln('Entrega feita pelo iFood','linhas "Taxa entrega iFood" e "Solicitação de entrega" '+rs(M.entregaBruta)+', menos a parte paga pelo cliente '+rs(M.entCliente),rs(T.entregaIfood))
+    +ln('Cupons pagos pela Dina','como acima',rs(T.promoLoja))
+    +ln('Anúncios','linhas "débito para contratação do pacote de anúncios"',rs(T.anuncios))
+    +ln('Entrega própria',T.pedidosProprios+' pedidos entregues (sem os cancelados) nos perfis de entrega própria × R$ '+nb(P.entregaRs),rs(T.entregaPropria))
+    +ln('− Ressarcimentos e ajustes','outras linhas com impacto SIM (ressarcimentos, reembolsos, débitos avulsos) e centavos de diferença',(T.ajustes>=0?'− ':'+ ')+rs(Math.abs(T.ajustes)))
+    +ln('= Custo efetivo','vendas − dinheiro recebido + entrega própria · '+ifpPc(T.custoPct)+' das vendas',rs(T.custo),1)
+    +ln('Fora do custo','taxa de serviço '+rs(T.servico)+' e parcelamento '+rs(M.conveniencia)+' (pagos pelo cliente); cupons do iFood '+rs(T.ifood)+' (cobrem o desconto do cliente); cupom de entrega da loja '+rs(M.promoDeliv)+' (já está no que o cliente pagou de entrega)','—')
+    +ln('Exclusividade','base dos pedidos com comissão de 11% × 1 ponto',rs(T.exclusividade))
+    +ln('Sobra de cada R$ 100','100 − CMV '+ifpPc(P.cmv)+' − custo efetivo '+ifpPc(T.custoPct),'R$ '+nb(T.sobra),1)
+    +'</table></div><p class="muted" style="margin:8px 0 0;font-size:.82rem">Empate dos anúncios = 1 ÷ (1 − CMV − custo do perfil sem os anúncios ÷ vendas do perfil). Manter: ROAS do iFood de 1,5 vez o empate ou mais; ajustar: entre o empate e 1,5 vez; pausar: abaixo do empate. Prova: '+(P.provaOk?'a conta fecha nos '+P.provas.length+' perfis.':'NÃO FECHOU, ver avisos.')+'</p></div>'; }
 async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
 
