@@ -1572,7 +1572,7 @@ function imprimirFichas(soNovas){
     `@page{size:${W}mm ${H}mm;margin:0}
      .f{width:${P};height:${H}mm;margin:0 auto;padding:3mm 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4mm;text-align:center;page-break-after:always;break-after:page;overflow:hidden}
      .f:last-child{page-break-after:auto;break-after:auto}
-     .rs{font-weight:900;font-size:${rs}px;line-height:1;letter-spacing:-.5px;width:100%;white-space:nowrap;border-bottom:2.5px solid #000;padding-bottom:1.5mm}
+     .rs{font-weight:900;font-size:${rs}px;line-height:1;letter-spacing:-.5px;width:100%;white-space:nowrap;background:#000;color:#fff;padding:2.2mm 1mm 1.8mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
      .nm{font-weight:900;font-size:${big}px;line-height:1.1;overflow-wrap:anywhere;max-height:3.4em;overflow:hidden}
      .hr{font-weight:800;font-size:${Math.round(big*.85)}px}.ms{font-weight:900;font-size:${Math.round(big*.95)}px}
      .sl{font-size:${Math.round(big*.55)}px}.an{font-weight:900;font-size:${Math.round(big*.6)}px}.rd{font-size:${Math.round(big*.42)}px;margin-top:1mm}`)){
