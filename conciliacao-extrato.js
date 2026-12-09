@@ -190,6 +190,22 @@
   // ── painel do iFood: custo, investimento, anúncios e ranking (só com os relatórios carregados) ──
   // limites combinados com o Robson (03/12): investimento (anúncios + promoção paga pela loja) ÷ vendas: verde até 5%, amarelo até 8%, vermelho até 11%, acima = acima do limite
   function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
+  // 09/12 (Robson): conferência do DIA no Sicredi (Pix e Cielo). Tinha que cair = Pix + débito das vendas com previsão naquele dia.
+  // O crédito da Cielo fica à parte: a Rosi antecipa quando precisa, então o crédito do dia normalmente já entrou antes. A antecipação que entrou no dia é marcada por ela.
+  const DIA_PIXDEB = ['pix', 'debito', 'elo_debito'], DIA_CRED = ['credito', 'elo_credito', 'amex', 'hiper'];
+  function diaSicredi(agenda, conf, dia, antecipacao) {
+    const out = { dia: dia, pix: 0, debito: 0, credito: 0, esperado: 0, caiu: 0, qtd: 0, temExtrato: false, fimExtrato: '', antecipacao: n2(Number(antecipacao) || 0), porLoja: {} };
+    (agenda && agenda.linhas || []).forEach(function (l) { if (l.conf !== 'sicredi' || l.previsto !== dia) return;
+      if (DIA_PIXDEB.indexOf(l.regra) >= 0) { if (l.regra === 'pix') out.pix = n2(out.pix + l.liquido); else out.debito = n2(out.debito + l.liquido); out.porLoja[l.loja] = n2((out.porLoja[l.loja] || 0) + l.liquido); }
+      else if (DIA_CRED.indexOf(l.regra) >= 0) out.credito = n2(out.credito + l.liquido); });
+    out.esperado = n2(out.pix + out.debito);
+    const g = conf && (conf.grupos || []).filter(function (x) { return x.id === 'sicredi'; })[0];
+    if (g) { out.fimExtrato = g.fimExtrato || ''; out.temExtrato = !!g.fimExtrato && dia <= g.fimExtrato; const d = (g.dias || []).filter(function (x) { return x.dia === dia; })[0]; if (d) { out.caiu = n2(d.caiu); out.qtd = d.qtdCaiu || 0; } }
+    const tol = Math.max(5, out.esperado * 0.02);
+    out.dif = n2(out.caiu - out.antecipacao - out.esperado); out.difComCredito = n2(out.dif - out.credito);
+    out.situacao = !out.temExtrato ? 'sem_extrato' : Math.abs(out.dif) <= tol ? 'bateu' : (out.credito > 0 && Math.abs(out.difComCredito) <= Math.max(tol, out.credito * 0.02)) ? 'bateu_credito' : 'diferenca';
+    out.tol = n2(tol); return out;
+  }
   function painelIfood(arquivos, cfg, cmvPct, mes, lojasFiltro, entregaRs, sobraMin) {
     const sMin = sobraMin == null || sobraMin === '' ? 30 : Number(sobraMin) || 0; // 09/12 (Robson): sobra mínima de R$ 30 a cada R$ 100 define o teto de investimento de cada loja
     const perfis = (cfg && cfg.perfis) || {}, rels = {}, meses = {};
@@ -449,6 +465,6 @@
   }
 
   const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero,
-    lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
+    diaSicredi: diaSicredi, lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
   if (typeof module !== 'undefined' && module.exports) module.exports = CNCX; else raiz.CNCX = CNCX;
 })(typeof window !== 'undefined' ? window : this);

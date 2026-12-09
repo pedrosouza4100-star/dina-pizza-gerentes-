@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=13"></script>
+<script src="conciliacao-extrato.js?v=14"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -89,6 +89,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .barra-f{padding:12px 16px}
 .arq-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
 .arq-bar .subir{margin:0}
+.dia-bar{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.dia-bar>div{display:flex;gap:8px;align-items:center}.dia-bar input{width:auto}.dia-bar .btn{margin:0;padding:10px 14px}
+.diac .lin{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border)}.diac .lin b{white-space:nowrap}
 .lojas{position:relative}
 .lojas>summary{list-style:none;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lojas>summary::-webkit-details-marker{display:none}
@@ -215,6 +217,7 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
         <div><button class="btn" style="width:100%" onclick="carregar()">Ver</button></div>
       </div>
       <div class="arq-bar"><label class="subir" for="extArq">📄 Escolher extratos (.ofx) e relatórios do iFood (.xlsx)<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label><span class="muted" id="arqResumo"></span></div>
+      <div class="dia-bar"><label for="fDia">Conferir um dia no Sicredi (Pix e Cielo)</label><div><input id="fDia" type="date"><button class="btn sec" type="button" onclick="diaConferir()">Conferir o dia</button></div></div>
       <div id="sugPer"></div>
       <div id="prog" style="display:none"><p class="muted" id="progTxt" style="margin-top:10px"></p><div class="barra"><i id="progBar"></i></div></div>
     </div>
@@ -473,7 +476,9 @@ function expDe(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]
 // lista de pendências: só o que não bateu (o que bateu fica no calendário)
 function pendItens(c){
   const it=[];
-  if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca') return;
+  const dm=diaModo(), dr=dm?CNCX.diaSicredi(AG,c,DIA_FOCO,diaAnt()):null;
+  if(dr&&dr.situacao==='diferenca') it.push({id:'dia|'+DIA_FOCO,tipo:'dia_sicredi',bk:'banco',cor:'vm',t:'Sicredi · '+dataBR(DIA_FOCO)+' (Pix e Cielo)',tt:'Sicredi · '+dataBR(DIA_FOCO),d:'tinha que cair '+rs(dr.esperado)+', caiu '+rs(dr.caiu)+(dr.antecipacao?', antecipação '+rs(dr.antecipacao):''),v:dr.dif});
+  if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca'||(dm&&g.id==='sicredi')) return;
       it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,bk:'banco',cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
         d:dataBR(c.de)+' a '+dataBR(c.ate)+': caiu '+rs(Math.abs(g.dif))+(g.dif<0?' a menos':' a mais')+' do que tinha que cair ('+rs(g.esperado)+' × '+rs(g.caiu)+')',v:g.dif,g:g}); });
     c.outros.forEach(o=>it.push({id:'out|'+o.banco+'|'+hTxt(o.texto),tipo:'outros:'+o.banco,cor:'am',bk:'outros',banco:o.banco,t:'"'+o.texto+'"',d:o.qtd+' vez(es) no extrato',v:o.valor,tt:'Entrada não reconhecida · '+o.banco})); }
@@ -482,6 +487,34 @@ function pendItens(c){
   return it;
 }
 let PEND_ABERTA='', DET_ABERTO='';
+// 09/12: conferência do dia no Sicredi (Pix e Cielo)
+let DIA_FOCO='', ANT_ABERTA=false;
+(function(){ const d=new Date(); d.setDate(d.getDate()-1); const el=document.getElementById('fDia'); if(el) el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+function diaModo(){ return DIA_FOCO&&AG&&AG.de===DIA_FOCO&&AG.ate===DIA_FOCO; }
+function diaConferir(){ const v=document.getElementById('fDia').value; if(!v) return; DIA_FOCO=v; ANT_ABERTA=false;
+  document.getElementById('fDe').value=v; document.getElementById('fAte').value=v;
+  document.querySelector('#abas [data-aba="pend"]').click(); carregar(); }
+function diaAnt(){ const e=expDeId('ant|'+DIA_FOCO); return e?Number(e.valor)||0:0; }
+function expDeId(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]; return L.find(x=>x.id===id); }
+function diaCalc(){ return diaModo()?CNCX.diaSicredi(AG,confAtual(),DIA_FOCO,diaAnt()):null; }
+function diaCardHtml(){ const r=diaCalc(); if(!r) return '';
+  const ant=expDeId('ant|'+DIA_FOCO), sit={bateu:['vd','bateu'],bateu_credito:['vd','bateu (com o crédito do dia)'],diferenca:['vm','diferença'],sem_extrato:['cz','falta o extrato']}[r.situacao];
+  let h='<div class="card diac"><div class="tit">Sicredi · '+dataBR(DIA_FOCO)+' · Pix e Cielo <span class="tag '+sit[0]+'">'+sit[1]+'</span></div>';
+  if(r.situacao==='sem_extrato') return h+'<p class="muted">Escolha o extrato do Sicredi (.ofx) que tenha o dia '+dataBR(DIA_FOCO)+(r.fimExtrato?' (o extrato carregado vai até '+dataBR(r.fimExtrato)+')':'')+'.</p></div>';
+  h+='<div class="lin"><span>Pix das vendas</span><b>'+rs(r.pix)+'</b></div><div class="lin"><span>Débito da Cielo (vendas do dia útil anterior)</span><b>'+rs(r.debito)+'</b></div>'
+    +'<div class="lin"><span><b>Tinha que cair</b></span><b>'+rs(r.esperado)+'</b></div>'
+    +'<div class="lin"><span>Caiu no Sicredi (Cielo e Pix, '+r.qtd+' lançamento(s))</span><b>'+rs(r.caiu)+'</b></div>'
+    +'<div class="lin"><span>Antecipação do crédito marcada'+(ant&&ant.nota?' · '+esc(ant.nota):'')+'</span><b>'+(r.antecipacao?'− '+rs(r.antecipacao):'—')+'</b></div>'
+    +'<div class="lin"><span><b>Diferença</b> (caiu − antecipação − tinha que cair)</span><b style="color:var(--'+(r.situacao==='diferenca'?'danger':'green')+')">'+(r.dif>0?'+ ':r.dif<0?'− ':'')+rs(Math.abs(r.dif))+'</b></div>'
+    +'<p class="muted" style="margin:8px 0 0;font-size:.82rem">Crédito da Cielo que venceria neste dia: '+rs(r.credito)+'. Ele fica fora da conta porque normalmente já foi antecipado'+(r.situacao==='bateu_credito'?'; neste dia ele caiu sem antecipar e a conta bate com ele':'')+'.</p>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(ant?'<button class="btn sec peq" onclick="antDesfazer()">Desfazer a antecipação</button>':'<button class="btn peq" onclick="ANT_ABERTA=!ANT_ABERTA;telaNova()">Marcar antecipação deste dia</button>')+'</div>';
+  if(ANT_ABERTA&&!ant) h+='<div class="fm"><label for="antV">Quanto entrou de antecipação neste dia (R$)</label><input id="antV" inputmode="decimal" placeholder="Ex.: 25000,00"><label for="antN">Nota (opcional)</label><input id="antN" maxlength="300" placeholder="Ex.: antecipei pelo app da Cielo às 10h"><div style="display:flex;gap:8px"><button class="btn peq" onclick="antSalvar()">Salvar</button><button class="btn sec peq" onclick="ANT_ABERTA=false;telaNova()">Cancelar</button></div><div class="d" id="antMsg"></div></div>';
+  return h+'</div>'; }
+async function antSalvar(){ const v=Number(String(document.getElementById('antV').value).replace(/\./g,'').replace(',','.')), msg=document.getElementById('antMsg');
+  if(!(v>0)){ msg.textContent='Digite o valor que entrou.'; return; } msg.textContent='Salvando…';
+  try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:'ant|'+DIA_FOCO,mes:DIA_FOCO.slice(0,7),tipo:'antecipacao',titulo:'Antecipação da Cielo · '+dataBR(DIA_FOCO),valor:v,motivo:'Antecipação da Cielo',nota:document.getElementById('antN').value},30000);
+    if(!j||!j.ok){ msg.textContent=(j&&j.erro)||'Não salvou.'; return; } INFO.explicacoes=j.explicacoes; ANT_ABERTA=false; telaNova(); }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }
+async function antDesfazer(){ try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:'ant|'+DIA_FOCO,mes:DIA_FOCO.slice(0,7),desfazer:'1'},30000); if(j&&j.ok){ INFO.explicacoes=j.explicacoes; telaNova(); } }catch(e){} }
 // blocos que abrem e fecham (04/12): fica lembrado qual estava aberto enquanto a tela é redesenhada
 const BLOCOS_ABERTOS={};
 function blocoAbre(onde,k,titulo,resumo,valor,corpo){ const key=onde+'|'+k;
@@ -518,7 +551,7 @@ function telaNova(){
   else h+=abertos.length?pendBlocos(abertos,linha):'<p class="muted">Tudo conferido. Nada para resolver.</p>';
   if(abertos.length&&!servNovo()) h+='<div class="aviso" style="margin-top:8px">Para explicar as pendências, cole o Conciliacao.gs novo no Apps Script.</div>';
   h+=(feitos.length?blocoAbre('pend','exp','✅ Explicados',feitos.length+' pendência(s) já explicada(s)','',feitos.map(linha).join('')):'')+'</div>';
-  document.getElementById('aba-pend').innerHTML=lojasAvisoConf()+h;
+  document.getElementById('aba-pend').innerHTML=lojasAvisoConf()+diaCardHtml()+h;
   calDesenhar(c);
   // iFood: contas do BTG (conferência) + painel
   const gIf=c?c.grupos.filter(g=>/^if/.test(g.id)):[];
@@ -716,7 +749,7 @@ function demo(p){
   const linhas=[], dias={}; const d0=new Date(p.de+'T12:00:00'), d1=new Date(p.ate+'T12:00:00');
   for(let d=new Date(d0); d<=d1; d.setDate(d.getDate()+1)){ if(d.getDay()===0||d.getDay()===6) continue; const di=iso(d);
     regras.forEach((r,i)=>{ const bruto=Math.round((900+((d.getDate()*37+i*91)%1400))*100)/100, liq=Math.round(bruto*(1-r[3]/100)*100)/100, v=new Date(d); v.setDate(v.getDate()-r[4]);
-      linhas.push({id:di+r[0],previsto:di,banco:r[2],loja:p.loja==='todas'?'Isaac':p.loja,regra:r[0],nome:r[1],taxa:r[3],estimado:r[0].indexOf('ifood')===0,bruto:bruto,liquido:liq,diasVenda:[iso(v)]});
+      linhas.push({id:di+r[0],previsto:di,banco:r[2],conf:{Sicredi:'sicredi','Itaú':'alelo',Santander:'sodexo',BTG:'ifood_b'}[r[2]],loja:p.loja==='todas'?'Isaac':p.loja,regra:r[0],nome:r[1],taxa:r[3],estimado:r[0].indexOf('ifood')===0,bruto:bruto,liquido:liq,diasVenda:[iso(v)]});
       const x=dias[di]||(dias[di]={dia:di,bruto:0,liquido:0,bancos:{}}); x.bruto+=bruto; x.liquido+=liq; const b=x.bancos[r[2]]||(x.bancos[r[2]]={bruto:0,liquido:0}); b.bruto+=bruto; b.liquido+=liq; }); }
   return {ok:true,de:p.de,ate:p.ate,loja:p.loja,faltam:0,lidosAgora:[],erros:[],dias:Object.keys(dias).sort().map(k=>dias[k]),linhas:linhas,
     taxas:[{loja:'Isaac',nome:'Visa/Master crédito',contratada:1.77,alpha:1.99,diferente:true},{loja:'Isaac',nome:'Visa/Master débito',contratada:0.57,alpha:0.57,diferente:false}],
