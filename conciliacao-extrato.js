@@ -190,7 +190,7 @@
   // ── painel do iFood: custo, investimento, anúncios e ranking (só com os relatórios carregados) ──
   // limites combinados com o Robson (03/12): investimento (anúncios + promoção paga pela loja) ÷ vendas: verde até 5%, amarelo até 8%, vermelho até 11%, acima = acima do limite
   function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
-  // 10/12 (Robson): relatório "Sua negociação detalhada Cielo" (Minha Conta Cielo › negociação de recebíveis = antecipações), .csv
+  // 09/12 (Robson): relatório "Sua negociação detalhada Cielo" (Minha Conta Cielo › negociação de recebíveis = antecipações), .csv
   // Cada antecipação ("Identificação na Cielo") entra no Sicredi como UM Pix da CIELO S.A com exatamente o valor líquido (conferido em out e nov/2026)
   function lerNegociacao(texto, nomeArquivo) {
     const L = String(texto || '').split(/\r?\n/), hi = L.findIndex(function (l) { return /Identifica..o na Cielo/.test(l) && /l.quido da antecipa/i.test(l); });
@@ -225,7 +225,7 @@
   // 09/12 (Robson): conferência do DIA no Sicredi (Pix e Cielo). Tinha que cair = Pix + débito das vendas com previsão naquele dia.
   // O crédito da Cielo fica à parte: a Rosi antecipa quando precisa, então o crédito do dia normalmente já entrou antes. A antecipação que entrou no dia é marcada por ela.
   const DIA_PIXDEB = ['pix', 'debito', 'elo_debito'], DIA_CRED = ['credito', 'elo_credito', 'amex', 'hiper'];
-  // 10/12 (validação com o extrato real de novembro): o Sicredi lança o Pix e a Cielo do sábado e do domingo na segunda. Na segunda, a conta junta sábado, domingo e segunda (dias).
+  // 09/12 (validação com o extrato real de novembro): o Sicredi lança o Pix e a Cielo do sábado e do domingo na segunda. Na segunda, a conta junta sábado, domingo e segunda (dias).
   function diaSicredi(agenda, conf, dia, antecipacao, dias) {
     const DS = dias && dias.length ? dias : [dia];
     const out = { dia: dia, dias: DS, pix: 0, debito: 0, credito: 0, esperado: 0, caiu: 0, qtd: 0, temExtrato: false, fimExtrato: '', antecipacao: n2(Number(antecipacao) || 0), porLoja: {} };

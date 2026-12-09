@@ -356,7 +356,7 @@ async function extDeBuffer(nome,b){
     return ri;
   }
   const tx=extTextoDe(b);
-  if(/Identifica..o na Cielo/.test(tx)&&/antecipa/i.test(tx)) return CNCX.lerNegociacao(tx,f.name); // 10/12: relatório de negociação (antecipações) da Cielo, .csv
+  if(/Identifica..o na Cielo/.test(tx)&&/antecipa/i.test(tx)) return CNCX.lerNegociacao(tx,f.name); // 09/12: relatório de negociação (antecipações) da Cielo, .csv
   const r=CNCX.lerOfx(tx,f.name); if(!r.ok&&/OFX/.test(r.erro||'')) r.erro='este arquivo não é extrato OFX, relatório do iFood nem negociação da Cielo.'; return r;
 }
 async function extLer(files){
@@ -493,7 +493,7 @@ let PEND_ABERTA='', DET_ABERTO='';
 // 09/12: conferência do dia no Sicredi (Pix e Cielo)
 let DIA_FOCO='', ANT_ABERTA=false;
 (function(){ const d=new Date(); d.setDate(d.getDate()-1); const el=document.getElementById('fDia'); if(el) el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
-// 10/12: o Sicredi lança sábado e domingo na segunda. Segunda = sábado + domingo + segunda; sábado ou domingo vão para a segunda seguinte
+// 09/12: o Sicredi lança sábado e domingo na segunda. Segunda = sábado + domingo + segunda; sábado ou domingo vão para a segunda seguinte
 function diaIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function diaDias(v){ const d=new Date(v+'T12:00:00'), w=d.getDay(); if(w!==1) return [v]; const s=new Date(d); s.setDate(d.getDate()-2); const o=new Date(d); o.setDate(d.getDate()-1); return [diaIso(s),diaIso(o),v]; }
 function diaModo(){ return DIA_FOCO&&AG&&AG.de===diaDias(DIA_FOCO)[0]&&AG.ate===DIA_FOCO; }
@@ -503,13 +503,13 @@ function diaConferir(){ let v=document.getElementById('fDia').value; if(!v) retu
   DIA_FOCO=v; ANT_ABERTA=false;
   document.getElementById('fDe').value=diaDias(v)[0]; document.getElementById('fAte').value=v;
   document.querySelector('#abas [data-aba="pend"]').click(); carregar(); }
-// 10/12: antecipação do dia = a marcada pela Rosi; sem marcação, a do relatório de negociação da Cielo (achada no extrato pelo valor líquido)
+// 09/12: antecipação do dia = a marcada pela Rosi; sem marcação, a do relatório de negociação da Cielo (achada no extrato pelo valor líquido)
 function antAuto(){ return CNCX.antecipacoes(EXT); }
 function diaAntAuto(){ const A=antAuto(), ds=diaDias(DIA_FOCO); return { valor:ds.reduce((s,d)=>s+(A.porDia[d]||0),0), negs:A.lista.filter(n=>ds.indexOf(n.dia)>=0) }; }
 function diaAnt(){ const e=expDeId('ant|'+DIA_FOCO); return e?Number(e.valor)||0:diaAntAuto().valor; }
 function expDeId(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]; return L.find(x=>x.id===id); }
 function diaCalc(){ return diaModo()?CNCX.diaSicredi(AG,confAtual(),DIA_FOCO,diaAnt(),diaDias(DIA_FOCO)):null; }
-// 10/12: antecipações da Cielo (relatório de negociação × extrato do Sicredi), por mês da antecipação
+// 09/12: antecipações da Cielo (relatório de negociação × extrato do Sicredi), por mês da antecipação
 function antBlocoHtml(){ const A=antAuto(); if(!A.lista.length) return '';
   const meses={}; A.lista.forEach(n=>{ const m=(n.dia||'sem dia').slice(0,7); (meses[m]=meses[m]||[]).push(n); });
   const nome=m=>/^\d{4}-\d{2}$/.test(m)?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+m.slice(5)-1]+'/'+m.slice(0,4):'não achadas no extrato';
