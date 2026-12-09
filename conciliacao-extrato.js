@@ -345,11 +345,12 @@
 
   // classifica as linhas de todos os arquivos com as regras do servidor
   function classificar(arquivos, cfg) {
-    const regras = (cfg.regras || []).map(function (r) { return { tipo: r.tipo, grupo: r.grupo || '', banco: r.banco || '', re: new RegExp(r.re, 'i') }; });
+    const regras = (cfg.regras || []).map(function (r) { return { tipo: r.tipo, grupo: r.grupo || '', banco: r.banco || '', conta: r.conta || '', re: new RegExp(r.re, 'i') }; });
     const contasIf = (cfg.ifood && cfg.ifood.contas) || {};
     arquivos.forEach(function (a) {
       if (!a.ok || a.tipo) return; // OFX não tem tipo; iFood e anúncios não passam aqui
-      a.bancoNome = (cfg.bancos || {})[a.banco] || ('Banco ' + a.banco);
+      // 09/12: mesmo banco, contas diferentes (Santander da R S × de Araucária; Itaú da R S × da ADFIN)
+      a.bancoNome = (cfg.contas || {})[a.banco + '|' + a.contaFim] || (cfg.bancos || {})[a.banco] || ('Banco ' + a.banco);
       a.ifoodConta = ''; Object.keys(contasIf).forEach(function (k) { if (contasIf[k].final && contasIf[k].final === a.contaFim && a.bancoNome === contasIf[k].banco) a.ifoodConta = k; });
       // conta do iFood no BTG: pelo CNPJ que aparece nos créditos de cartão
       let ifoodGrupo = '';
@@ -360,6 +361,7 @@
         for (let i = 0; i < regras.length; i++) {
           const r = regras[i];
           if (r.banco && r.banco !== a.banco) continue;
+          if (r.conta && r.conta !== a.contaFim) continue;
           if (r.tipo === 'venda' && !(l.valor > 0)) continue;
           if (!r.re.test(l.memo)) continue;
           l.tipo = r.tipo; l.grupo = r.grupo; break;
