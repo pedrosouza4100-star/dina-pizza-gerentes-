@@ -101,6 +101,9 @@
   }
 
   // ── relatório de conciliação do iFood (portal do parceiro: um arquivo por perfil e mês) ──
+  function diaLocal(v) { // data e hora do iFood (UTC, com Z) → dia em Brasília (UTC−3)
+    const s = String(v || ''); if (/T.*Z$/.test(s)) { const t = Date.parse(s); if (!isNaN(t)) return new Date(t - 3 * 3600000).toISOString().slice(0, 10); } return diaIfood(v);
+  }
   function diaIfood(v) {
     if (typeof v === 'number' && v > 20000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.toISOString().slice(0, 10); }
     const s = String(v || ''); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
@@ -122,7 +125,7 @@
     const perfis = (cfg && cfg.perfis) || {}, contas = (cfg && cfg.contas) || {}, rep = {};
     // 03/12: resumo do mês inteiro (painel do iFood): tudo do relatório, sem olhar a data do repasse
     const res = { vendas: 0, base11: 0, entradas: 0, comissao: 0, transacao: 0, entrega: 0, anuncios: 0, taxaServico: 0, promocoes: 0, conveniencia: 0, outros: 0, promoLoja: 0, promoDeliv: 0, naEntrega: 0, repasse: 0, pctComissao: {} };
-    let perfil = '', comp = '', n = 0;
+    let perfil = '', comp = '', n = 0, ultimaVenda = '';
     const pedV = {}, pedC = {}, baseP = {}, base11P = {}, PP = {}; // PP: soma por pedido (página das lojas com entrega do iFood) // 09/12: base da comissão por pedido (cancelado inteiro = zero; nunca negativa)
     // 04/12: pedidos com venda e pedidos cancelados inteiros (entrega própria = R$ por pedido entregue)
     for (let i = 1; i < linhas.length; i++) {
@@ -147,7 +150,11 @@
         else if (/^Promoção custeada pela loja no delivery/i.test(ds)) res.promoDeliv = n2(res.promoDeliv - vv);
         else if (/^Promoção custeada pela loja/i.test(ds)) res.promoLoja = n2(res.promoLoja - vv);
         else if (tp === 'Entrada Financeira') res.naEntrega = n2(res.naEntrega + vv); }
+      // 09/12: até que dia de venda o relatório vai (hora de Brasília) e até que dia de venda cada repasse junta (data_apuracao_fim)
+      if (c('data_criacao_pedido_associado') >= 0) { const dc = diaLocal(l[c('data_criacao_pedido_associado')]); if (dc && dc > ultimaVenda) ultimaVenda = dc; }
       const d = diaIfood(l[c('data_repasse_esperada')]); if (!d) continue;
+      const fimAp = c('data_apuracao_fim') >= 0 ? diaIfood(l[c('data_apuracao_fim')]) : '';
+      if (fimAp) { const r1 = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {}, naEntrega: 0 }); if (!r1.fim || fimAp > r1.fim) r1.fim = fimAp; }
       // 03/12: pago na entrega (dinheiro ou máquina da loja) = entrada com impacto NÃO: vai direto para a loja, não entra no repasse
       if (imp !== 'SIM') { if (String(l[c('tipo_lancamento')]) === 'Entrada Financeira') { const r0 = rep[d] || (rep[d] = { dia: d, valor: 0, comps: {}, naEntrega: 0 }); r0.naEntrega = n2((r0.naEntrega || 0) + numero(l[c('valor')])); } continue; }
       const v = numero(l[c('valor')]), k = compIfood(String(l[c('tipo_lancamento')]), String(l[c('descricao_lancamento')]));
@@ -163,7 +170,7 @@
       pp.n++; pp.base += b; pp.com += q.com; pp.flex += q.flex; pp.tr += q.tr; pp.ent += q.ent; pp.cli += cli; pp.pL += q.pL; pp.pI += q.pI; pp.pLD += q.pLD; if (cli <= 0.05 && q.ent > 0.05) pp.gratis++; }); // entrega grátis paga pela loja: o cliente não pagou e o iFood cobrou a entrega
     Object.keys(pp).forEach(function (k) { pp[k] = n2(pp[k]); }); res.porPedido = pp;
     const pf = perfis[perfil] || {}, ct = contas[pf.conta] || {};
-    return { ok: true, tipo: 'ifood', arquivo: nomeArquivo || '', perfil: perfil, loja: pf.loja || '', conta: pf.conta || '', contaNome: ct.nome || '',
+    return { ok: true, tipo: 'ifood', arquivo: nomeArquivo || '', perfil: perfil, ultimaVenda: ultimaVenda, loja: pf.loja || '', conta: pf.conta || '', contaNome: ct.nome || '',
       competencia: comp, repasses: rep, lancamentos: n, resumo: res, aviso: pf.conta ? '' : 'perfil ' + perfil + ' não está na lista de perfis' };
   }
 
@@ -200,8 +207,8 @@
     const num = function (x) { return Number(String(x || '').replace(/[^\d,-]/g, '').replace(',', '.')) || 0; }, iso = function (d) { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(d || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
     const per = /negocia..o:\s*(\d{2}\/\d{2}\/\d{4})\s*a\s*(\d{2}\/\d{2}\/\d{4})/i.exec(L.slice(0, hi).join(' ')), N = {};
     for (let i = hi + 1; i < L.length; i++) { const x = L[i].split(';'); if (x.length < H.length - 1 || !x[iId]) continue;
-      const id = String(x[iId]).trim(), n = N[id] || (N[id] = { id: id, antecipado: 0, taxa: 0, liquido: 0, unidades: 0, pagtoDe: '', pagtoAte: '', bandeiras: {} }), pg = iso(x[iPag]);
-      n.antecipado = n2(n.antecipado + num(x[iAnt])); n.taxa = n2(n.taxa - num(x[iTx])); n.liquido = n2(n.liquido + num(x[iLiq])); n.unidades++;
+      const id = String(x[iId]).trim(), n = N[id] || (N[id] = { id: id, antecipado: 0, taxa: 0, liquido: 0, unidades: 0, pagtoDe: '', pagtoAte: '', bandeiras: {}, porData: {} }), pg = iso(x[iPag]);
+      n.antecipado = n2(n.antecipado + num(x[iAnt])); if (pg) n.porData[pg] = n2((n.porData[pg] || 0) + num(x[iAnt])); n.taxa = n2(n.taxa - num(x[iTx])); n.liquido = n2(n.liquido + num(x[iLiq])); n.unidades++;
       if (pg && (!n.pagtoDe || pg < n.pagtoDe)) n.pagtoDe = pg; if (pg > n.pagtoAte) n.pagtoAte = pg; if (iBand >= 0) n.bandeiras[x[iBand]] = 1; }
     const negs = Object.keys(N).map(function (k) { const n = N[k]; n.taxaPct = n.antecipado ? Math.round(n.taxa / n.antecipado * 10000) / 100 : 0; n.bandeiras = Object.keys(n.bandeiras); return n; });
     if (!negs.length) return { ok: false, arquivo: nomeArquivo || '', erro: 'o relatório de negociação da Cielo veio sem nenhuma antecipação.' };
@@ -221,6 +228,48 @@
           for (let k = j + 1; k < resto.length; k++) if (Math.abs(resto[i].liquido + resto[j].liquido + resto[k].liquido - alvo) <= 0.01) { resto[i].dia = resto[j].dia = resto[k].dia = d; resto[i].como = resto[j].como = resto[k].como = 'antec'; return; } } } });
     const porDia = {}; lista.forEach(function (n) { if (n.dia) porDia[n.dia] = n2((porDia[n.dia] || 0) + n.liquido); });
     return { lista: lista, porDia: porDia, temSicredi: arquivos.some(function (a) { return a.ok && !a.tipo && String(a.banco) === '748'; }) };
+  }
+  // 09/12 (Robson: "o mais próximo da realidade"): a agenda (estimada pelas vendas do Alpha) com o que já se sabe de verdade:
+  // (1) iFood: com os relatórios de conciliação do iFood carregados, o valor que o iFood diz que vai pagar substitui a estimativa
+  //     (só quando a loja tem os relatórios de todos os perfis para os meses das vendas daquele pagamento);
+  // (2) Cielo: o crédito que já foi antecipado (relatório de negociação) sai do dia em que venceria, porque o dinheiro já entrou.
+  const REG_IFOOD = ['ifood', 'ifood_entrega', 'ifood_arauc'], REG_CRED = ['credito', 'elo_credito', 'amex', 'hiper'];
+  function agendaReal(agenda, arquivos, cfgIf) {
+    if (!agenda) return agenda;
+    const perfis = (cfgIf && cfgIf.perfis) || {}, contas = (cfgIf && cfgIf.contas) || {}, de = agenda.de, ate = agenda.ate;
+    const vistos = {}, rels = arquivos.filter(function (a) { if (!(a.ok && a.tipo === 'ifood' && a.perfil && a.competencia)) return false; const k = a.perfil + '|' + a.competencia; if (vistos[k]) return false; vistos[k] = 1; return true; });
+    const negs = antecipacoes(arquivos).lista;
+    if (!rels.length && !negs.length) return agenda;
+    const perfisLoja = {}; Object.keys(perfis).forEach(function (p) { const lj = perfis[p].loja; (perfisLoja[lj] = perfisLoja[lj] || []).push(p); });
+    const tem = {}; rels.forEach(function (a) { tem[a.perfil + '|' + a.competencia] = a; });
+    // pagamento da quarta d = vendas de segunda a domingo, 30 a 24 dias antes (mesma regra do servidor); cada mês tem o seu relatório
+    const mesesDe = function (d) { const t = Date.parse(d + 'T12:00:00Z'), m = {}; for (let i = 24; i <= 30; i++) m[new Date(t - i * 86400000).toISOString().slice(0, 7)] = 1; return Object.keys(m); };
+    // a loja está coberta no dia d quando TODOS os perfis dela têm o relatório de cada mês e o relatório já passou do fim da apuração
+    const cobre = function (lj, d) { const ps = perfisLoja[lj] || []; return ps.length > 0 && mesesDe(d).every(function (mes) { return ps.every(function (p) { const a = tem[p + '|' + mes]; if (!a) return false;
+      const fim = (a.repasses && a.repasses[d] && a.repasses[d].fim) || ''; return !fim || (a.ultimaVenda && a.ultimaVenda >= fim); }); }); };
+    const relDia = {};
+    const filtro = agenda.lojas && agenda.lojas.length ? agenda.lojas : null;
+    rels.forEach(function (a) { const lj = (perfis[a.perfil] || {}).loja || a.loja; if (!lj || (filtro && filtro.indexOf(lj) < 0)) return; const banco = (contas[(perfis[a.perfil] || {}).conta] || {}).banco || 'BTG';
+      Object.keys(a.repasses || {}).forEach(function (d) { const k = lj + '|' + d, x = relDia[k] || (relDia[k] = { loja: lj, dia: d, valor: 0, banco: banco, meses: {} }); x.valor = n2(x.valor + a.repasses[d].valor); x.meses[a.competencia] = 1; }); });
+    const linhas = [], trocados = {}, usados = {}, tirados = {};
+    (agenda.linhas || []).forEach(function (l) {
+      if (REG_IFOOD.indexOf(l.regra) >= 0 && cobre(l.loja, l.previsto)) { trocados[l.loja + '|' + l.previsto] = 1; return; }
+      linhas.push(l); });
+    // relatório do iFood no lugar da estimativa (e pagamentos que só o relatório conhece, dentro do período e com os meses cobertos)
+    Object.keys(relDia).forEach(function (k) { const x = relDia[k]; if (x.dia < de || x.dia > ate) return;
+      if (!trocados[k] && !cobre(x.loja, x.dia)) return;
+      usados[k] = 1; linhas.push({ id: 'rel|' + k, previsto: x.dia, banco: x.banco, loja: x.loja, regra: 'ifood_relatorio', conf: x.banco === 'Santander Araucária' ? 'ifood_arauc' : 'ifood', nome: 'iFood (relatório do iFood)', taxa: null, relatorio: true, bruto: null, liquido: x.valor, diasVenda: [] }); });
+    // crédito da Cielo já antecipado sai do dia em que venceria (até o crédito previsto naquele dia)
+    const antDia = {}; negs.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { (antDia[d] = antDia[d] || []).push({ id: n.id, valor: n.porData[d], dia: n.dia }); }); });
+    // com só algumas lojas escolhidas não dá para separar a antecipação por loja (a Cielo antecipa o total): fica de fora
+    if (filtro) Object.keys(antDia).forEach(function (d) { delete antDia[d]; });
+    Object.keys(antDia).forEach(function (d) { if (d < de || d > ate) return; const cred = linhas.filter(function (l) { return l.previsto === d && REG_CRED.indexOf(l.regra) >= 0 && l.conf === 'sicredi'; }).reduce(function (s, l) { return s + l.liquido; }, 0);
+      const ant = antDia[d].reduce(function (s, x) { return s + x.valor; }, 0), tira = n2(Math.min(ant, cred)); if (!(tira > 0)) return; tirados[d] = 1;
+      linhas.push({ id: 'ant|' + d, previsto: d, banco: 'Sicredi', loja: 'Todas', regra: 'antecipado', conf: 'sicredi', nome: 'Crédito da Cielo já antecipado (' + antDia[d].map(function (x) { return 'nº ' + x.id + (x.dia ? ', entrou em ' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) : ''); }).join('; ') + ')', antecipado: true, taxa: null, bruto: null, liquido: -tira, diasVenda: [], semCobrir: n2(ant - tira) }); });
+    linhas.sort(function (a, b) { return a.previsto < b.previsto ? -1 : a.previsto > b.previsto ? 1 : (a.banco + a.loja + a.nome).localeCompare(b.banco + b.loja + b.nome); });
+    const dias = {}; linhas.forEach(function (l) { const x = dias[l.previsto] || (dias[l.previsto] = { dia: l.previsto, bruto: 0, liquido: 0, bancos: {} }); x.bruto = n2(x.bruto + (l.bruto || 0)); x.liquido = n2(x.liquido + l.liquido);
+      const b = x.bancos[l.banco] || (x.bancos[l.banco] = { bruto: 0, liquido: 0 }); b.bruto = n2(b.bruto + (l.bruto || 0)); b.liquido = n2(b.liquido + l.liquido); });
+    return Object.assign({}, agenda, { linhas: linhas, dias: Object.keys(dias).sort().map(function (k) { return dias[k]; }), real: { ifood: Object.keys(usados).length, antecipado: Object.keys(tirados).length, trocados: Object.keys(trocados).length } });
   }
   // 09/12 (Robson): conferência do DIA no Sicredi (Pix e Cielo). Tinha que cair = Pix + débito das vendas com previsão naquele dia.
   // O crédito da Cielo fica à parte: a Rosi antecipa quando precisa, então o crédito do dia normalmente já entrou antes. A antecipação que entrou no dia é marcada por ela.
@@ -502,6 +551,6 @@
   }
 
   const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero,
-    lerNegociacao: lerNegociacao, antecipacoes: antecipacoes, diaSicredi: diaSicredi, lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
+    agendaReal: agendaReal, lerNegociacao: lerNegociacao, antecipacoes: antecipacoes, diaSicredi: diaSicredi, lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
   if (typeof module !== 'undefined' && module.exports) module.exports = CNCX; else raiz.CNCX = CNCX;
 })(typeof window !== 'undefined' ? window : this);

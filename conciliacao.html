@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=17"></script>
+<script src="conciliacao-extrato.js?v=18"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -294,8 +294,10 @@ async function carregar(){
   AG=j; DIA_SEL=''; desenhar(); if(EXT.length) extArqsDesenhar();
 }
 function desenhar(){
-  const j=AG, m=[];
+  // 09/12: com os relatórios do iFood e de antecipação da Cielo no aparelho, a agenda usa o valor de verdade (agendaReal)
+  const j=CNCX.agendaReal(AG,EXT,(INFO&&INFO.extrato&&INFO.extrato.ifood)||null), m=[];
   (j.erros||[]).forEach(e=>m.push('<div class="erro">O Alpha não respondeu ('+esc(e)+'). A agenda mostra o que já estava guardado.</div>'));
+  if(j.real&&(j.real.ifood||j.real.antecipado)) m.push('<div class="aviso" style="border-color:var(--ok,#16a34a)">Mais perto da realidade: '+[j.real.ifood?j.real.ifood+' pagamento(s) do iFood pelo relatório do iFood (no lugar da estimativa)':'',j.real.antecipado?'crédito da Cielo já antecipado tirado de '+j.real.antecipado+' dia(s)':''].filter(Boolean).join(' · ')+'.</div>');
   if(j.faltam>0) m.push('<div class="aviso">Ainda faltam '+j.faltam+' dia(s) de venda para ler. Toque em "Ver agenda" de novo.</div>');
   (j.avisos||[]).forEach(a=>m.push('<div class="aviso">'+esc(a)+'</div>'));
   document.getElementById('msgs').innerHTML='';
@@ -307,8 +309,8 @@ function desenhar(){
     +Object.keys(d.bancos).sort().map(b=>'<div class="banco"><span>'+esc(b)+'</span><b>'+rs(d.bancos[b].liquido)+'</b></div>').join('')+'</div>').join('')+'</div></div>';
   const linhas=j.linhas.filter(l=>!DIA_SEL||l.previsto===DIA_SEL);
   h+='<div class="card"><div class="tit">O que tem que cair'+(DIA_SEL?' em '+dataBR(DIA_SEL)+' <button class="btn sec peq" onclick="DIA_SEL=\'\';desenhar()">ver todos</button>':'')+'</div><div class="tab-wrap"><table class="tab"><tr><th>Dia</th><th>Banco</th><th>Loja</th><th>Forma</th><th class="n w">Vendido</th><th class="n w">Taxa</th><th class="n">Tem que cair</th><th class="w">Vendas de</th></tr>'
-    +linhas.map(l=>'<tr><td>'+dataBR(l.previsto)+'</td><td>'+esc(l.banco)+(l.aConfirmar?'<span class="tag am">a confirmar</span>':'')+'</td><td>'+esc(l.loja)+'</td><td>'+esc(l.nome)+(l.estimado?'<span class="tag am">estimado</span>':'')+(l.semRegra?'<span class="tag vm">conferir</span>':'')
-      +'</td><td class="n w">'+rs(l.bruto)+'</td><td class="n w">'+pc(l.taxa)+'</td><td class="n"><b>'+rs(l.liquido)+'</b></td><td class="muted w">'+l.diasVenda.map(d=>d.slice(8,10)+'/'+d.slice(5,7)).join(', ')+'</td></tr>').join('')
+    +linhas.map(l=>'<tr><td>'+dataBR(l.previsto)+'</td><td>'+esc(l.banco)+(l.aConfirmar?'<span class="tag am">a confirmar</span>':'')+'</td><td>'+esc(l.loja)+'</td><td>'+esc(l.nome)+(l.estimado?'<span class="tag am">estimado</span>':'')+(l.relatorio?'<span class="tag vd">relatório do iFood</span>':'')+(l.antecipado?'<span class="tag vd">já entrou</span>':'')+(l.semRegra?'<span class="tag vm">conferir</span>':'')
+      +'</td><td class="n w">'+(l.bruto==null?'—':rs(l.bruto))+'</td><td class="n w">'+(l.taxa==null?'—':pc(l.taxa))+'</td><td class="n"><b>'+rs(l.liquido)+'</b></td><td class="muted w">'+l.diasVenda.map(d=>d.slice(8,10)+'/'+d.slice(5,7)).join(', ')+'</td></tr>').join('')
     +(linhas.length?'':'<tr><td colspan="8" class="muted">Nada nesse dia.</td></tr>')+'</table></div></div>';
   document.getElementById('res').innerHTML=h;
   // Ajustes (04/12, em blocos): uma linha por assunto; dentro, juntado por forma com as lojas numa linha só
