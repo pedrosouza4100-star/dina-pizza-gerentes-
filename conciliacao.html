@@ -522,6 +522,7 @@ function telaNova(){
   // iFood: contas do BTG (conferência) + painel
   const gIf=c?c.grupos.filter(g=>/^if/.test(g.id)):[];
   document.getElementById('ifoodContas').innerHTML=gIf.length?'<div class="card"><div class="tit">Contas do iFood no banco</div>'+gIf.map(g=>grupoDetalhesHtml(g)).join('')+'</div>':'';
+  try{ ifpDesenhar(); }catch(e){ document.getElementById('ifp').innerHTML='<div class="erro">Não consegui montar o painel do iFood.</div>'; }
 }
 function expForm(x){ const sug=(INFO.explicacoes&&INFO.explicacoes.sugestao||{})[x.tipo]||'';
   return '<div class="fm"><label for="expM">Motivo</label><select id="expM">'+MOTIVOS.map(m=>'<option'+(m===sug?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>'
@@ -584,7 +585,13 @@ function ifpDesenhar(){
   const box=document.getElementById('ifp'); if(!box) return;
   const cfg=(INFO&&INFO.extrato&&INFO.extrato.ifood)||null;
   const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES,LOJAS_SEL.length===LOJAS_TODAS.length?null:LOJAS_SEL,IFP_ENT):null;
-  if(!P){ box.innerHTML=''; return; }
+  // 09/12: sem relatório do iFood neste aparelho, a aba explicava nada (Robson no celular não via o painel)
+  if(!P||!P.ranking.length){ const temIf=EXT.some(x=>x.ok&&x.tipo==='ifood');
+    box.innerHTML='<div class="card"><div class="tit">iFood: custo e investimento</div>'
+      +(temIf?'<p class="muted">Os relatórios do iFood carregados não são das lojas escolhidas em "Lojas". Troque para "Todas as lojas" ou escolha os relatórios dessas lojas.</p>'
+        :'<p class="muted" style="margin-bottom:8px">Para ver o painel e gerar o PDF da reunião, escolha os arquivos do iFood neste aparelho:</p><ol class="muted" style="margin:0 0 10px 18px;padding:0;line-height:1.6"><li>o <b>relatório de conciliação</b> de cada perfil (Portal do Parceiro › Financeiro, planilha .xlsx do mês);</li><li>o <b>relatório de anúncios</b> de cada perfil, se tiver anúncio (Portal do Parceiro › Anúncios, .xlsx do mês).</li></ol>'
+          +'<label class="subir" for="extArq" style="display:inline-block">📄 Escolher os relatórios do iFood</label><p class="muted" style="margin-top:8px;font-size:.82rem">Os arquivos ficam guardados só neste aparelho por 45 dias. No computador e no celular é preciso escolher em cada um.</p>')+'</div>';
+    return; }
   IFP_MES=P.mes; const T=P.tot, cor=c=>{ const x=IFP_COR[c]||['cz',c]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; };
   const maxS=Math.max(1,...P.ranking.map(L=>Math.abs(L.sobra)));
   let h='<div class="card"><div class="soimp"><img src="logo-emblema.png" alt=""><div><b>Dina Pizza · iFood: custo e investimento</b><br><span class="muted">'+ifpMes(P.mes)+' · CMV '+ifpPc(P.cmv)+' · entrega própria R$ '+nb(P.entregaRs)+' por pedido</span></div></div>'
