@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=10"></script>
+<script src="conciliacao-extrato.js?v=11"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -565,13 +565,15 @@ function calDesenhar(c){
   el.innerHTML=lojasAvisoConf()+h+'</div>';
 }
 // ── painel do iFood: custo e investimento (03/12; números só dos relatórios carregados) ──
+let IFP_SOBRA=(function(){ try{ const v=localStorage.getItem('cn_sobra'); return v===null?30:Number(v); }catch(e){ return 30; } })();
 let IFP_ENT=(function(){ try{ const v=localStorage.getItem('cn_entrega'); return v===null?9.7:Number(v); }catch(e){ return 9.7; } })();
 let IFP_MES='', IFP_CMV=(function(){ try{ return Number(localStorage.getItem('cn_cmv'))||38; }catch(e){ return 38; } })();
-const IFP_COR={verde:['vd','até 5%'],amarelo:['am','5% a 8%'],vermelho:['vm','8% a 11%'],acima:['ac','acima do limite (11%)']};
+const IFP_COR={dentro:['vd','dentro do teto'],acima:['vm','acima do teto']};
 const IFP_REC={manter:['vd','manter'],ajustar:['am','ajustar'],pausar:['vm','pausar']};
 function ifpPc(v){ return (Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%'; }
 function ifpX(v){ return String(v).replace('.',',')+'x'; }
 function ifpMes(m){ const p=String(m||'').split('-'); return p.length===2?['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+p[1]-1]+'/'+p[0]:m; }
+function ifpSobra(v){ IFP_SOBRA=Math.max(0,Math.min(60,Number(String(v).replace(',','.'))||0)); try{ localStorage.setItem('cn_sobra',String(IFP_SOBRA)); }catch(e){} ifpDesenhar(); }
 function ifpEnt(v){ IFP_ENT=Math.max(0,Math.min(100,Number(String(v).replace(',','.'))||0)); try{ localStorage.setItem('cn_entrega',String(IFP_ENT)); }catch(e){} ifpDesenhar(); }
 function ifpCmv(v){ IFP_CMV=Math.max(0,Math.min(90,Number(String(v).replace(',','.'))||0)); try{ localStorage.setItem('cn_cmv',String(IFP_CMV)); }catch(e){} ifpDesenhar(); }
 function ifpEscolher(i,p){ const a=EXT.filter(x=>x.ok&&x.tipo==='ads')[i]; if(a){ a.perfilEscolhido=p; ifpDesenhar(); } }
@@ -579,13 +581,13 @@ function ifpMotivo(L){
   const m=[], w=L.ads.slice().sort((a,b)=>['verde','amarelo','vermelho'].indexOf(b.cor)-['verde','amarelo','vermelho'].indexOf(a.cor))[0];
   if(w) m.push('Anúncios: ROAS '+ifpX(w.roas)+(L.ads.length>1?' no perfil '+w.perfil:'')+' (empate '+ifpX(w.equilibrio)+'), custo de R$ '+nb(w.custoPedido)+' por pedido');
   else m.push('Sem anúncio no mês');
-  m.push('Investimento '+ifpPc(L.investPct)+' das vendas ('+ifpPc(L.anunciosPct)+' anúncios + '+ifpPc(L.promoLojaPct)+' cupons pagos pela Dina)');
+  m.push('Investimento '+ifpPc(L.investPct)+' das vendas ('+ifpPc(L.anunciosPct)+' anúncios + '+ifpPc(L.promoLojaPct)+' cupons pagos pela Dina); para sobrar R$ '+nb(IFP_SOBRA)+', o teto é '+ifpPc(L.teto)+(L.cortarPct?' (cortar '+ifpPc(L.cortarPct)+' = '+rs(L.cortarRs)+' no mês)':' (dentro)'));
   return m.join('. ')+'.';
 }
 function ifpDesenhar(){
   const box=document.getElementById('ifp'); if(!box) return;
   const cfg=(INFO&&INFO.extrato&&INFO.extrato.ifood)||null;
-  const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES,LOJAS_SEL.length===LOJAS_TODAS.length?null:LOJAS_SEL,IFP_ENT):null;
+  const P=cfg?CNCX.painelIfood(EXT,cfg,IFP_CMV,IFP_MES,LOJAS_SEL.length===LOJAS_TODAS.length?null:LOJAS_SEL,IFP_ENT,IFP_SOBRA):null;
   // 09/12: sem relatório do iFood neste aparelho, a aba explicava nada (Robson no celular não via o painel)
   if(!P||!P.ranking.length){ const temIf=EXT.some(x=>x.ok&&x.tipo==='ifood');
     box.innerHTML='<div class="card"><div class="tit">iFood: custo e investimento</div>'
@@ -595,9 +597,10 @@ function ifpDesenhar(){
     return; }
   IFP_MES=P.mes; const T=P.tot, cor=c=>{ const x=IFP_COR[c]||['cz',c]; return '<span class="tag '+x[0]+'">'+x[1]+'</span>'; };
   const maxS=Math.max(1,...P.ranking.map(L=>Math.abs(L.sobra)));
-  let h='<div class="card"><div class="soimp"><img src="logo-emblema.png" alt=""><div><b>Dina Pizza · iFood: custo e investimento</b><br><span class="muted">'+ifpMes(P.mes)+' · CMV '+ifpPc(P.cmv)+' · entrega própria R$ '+nb(P.entregaRs)+' por pedido</span></div></div>'
+  let h='<div class="card"><div class="soimp"><img src="logo-emblema.png" alt=""><div><b>Dina Pizza · iFood: custo e investimento</b><br><span class="muted">'+ifpMes(P.mes)+' · CMV '+ifpPc(P.cmv)+' · entrega própria R$ '+nb(P.entregaRs)+' por pedido · sobra mínima R$ '+nb(P.sobraMin)+'</span></div></div>'
     +'<div class="ifp-topo"><div><div class="tit" style="margin:0">iFood: custo e investimento · '+ifpMes(P.mes)+'</div><p class="muted" style="margin:4px 0 0">Pelos relatórios de conciliação e de anúncios do iFood carregados acima.</p></div>'
     +'<div class="ctl noimp">'+(P.meses.length>1?'<div><label for="ifpMes">Mês</label><select id="ifpMes" onchange="IFP_MES=this.value;ifpDesenhar()">'+P.meses.map(m=>'<option value="'+m+'"'+(m===P.mes?' selected':'')+'>'+ifpMes(m)+'</option>').join('')+'</select></div>':'')
+    +'<div><label for="ifpSobra">Sobra mínima (R$ por R$ 100)</label><input id="ifpSobra" type="number" min="0" max="60" step="1" value="'+P.sobraMin+'" onchange="ifpSobra(this.value)"></div>'
     +'<div><label for="ifpEnt">Entrega própria (R$ por pedido)</label><input id="ifpEnt" type="number" min="0" max="100" step="0.1" value="'+P.entregaRs+'" onchange="ifpEnt(this.value)"></div>'
     +'<div><label for="ifpCmv">CMV médio (%)</label><input id="ifpCmv" type="number" min="0" max="90" step="0.5" value="'+P.cmv+'" onchange="ifpCmv(this.value)"></div>'
     +'<div>'+(P.provaOk?'<button class="btn" onclick="window.print()">Gerar PDF para reunião</button>':'<button class="btn" disabled style="opacity:.5;cursor:not-allowed" title="A conta não fechou">PDF bloqueado</button>')+'</div></div></div>';
@@ -607,7 +610,7 @@ function ifpDesenhar(){
   h+='<div class="ifp-nums">'
     +'<div><div class="r">Vendas no iFood (preço de cardápio)</div><div class="v">'+rs(T.vendas)+'</div><div class="s">pedidos do mês sem os cancelados, antes dos cupons da Dina · a Dina recebeu '+rs(T.recebido)+'</div></div>'
     +'<div><div class="r">Custo efetivo do iFood</div><div class="v">'+ifpPc(T.custoPct)+'</div><div class="s">'+rs(T.custo)+' · tudo o que a Dina deixou de receber, mais a entrega própria</div></div>'
-    +'<div><div class="r">Investimento da Dina</div><div class="v">'+rs(T.invest)+'</div><div class="s">'+ifpPc(T.investPct)+' das vendas (anúncios + cupons) '+cor(T.corInvest)+'</div></div>'
+    +'<div><div class="r">Investimento da Dina</div><div class="v">'+rs(T.invest)+'</div><div class="s">'+ifpPc(T.investPct)+' das vendas (anúncios + cupons) · teto '+ifpPc(T.teto)+' para sobrar R$ '+nb(P.sobraMin)+' '+cor(T.corInvest)+(T.cortarPct?'<br>cortar '+ifpPc(T.cortarPct)+' = '+rs(T.cortarRs)+' no mês':'')+'</div></div>'
     +'<div><div class="r">Cupons pagos pelo iFood</div><div class="v">'+rs(T.ifood)+'</div><div class="s">incentivos do iFood para o cliente; parte do iFood no investimento: '+T.parteIfood+'%</div></div>'
     +'<div><div class="r">Exclusividade (1 ponto de comissão)</div><div class="v">'+rs(T.exclusividade)+'</div><div class="s">1% das vendas com comissão de 11% (contrato: 12% sem exclusividade)</div></div>'
     +'<div><div class="r">Sobra de cada R$ 100 vendidos</div><div class="v">R$ '+nb(T.sobra)+'</div><div class="s">depois do CMV e do custo do iFood, antes de mão de obra e custos fixos</div></div></div>';
@@ -630,13 +633,13 @@ function ifpDesenhar(){
   // ranking
   h+='<div class="tit" style="margin-top:16px;font-size:15px">Ranking das lojas</div><p class="muted" style="margin:0 0 6px">Ordem pela sobra de cada R$ 100 vendidos no iFood (CMV '+ifpPc(P.cmv)+'). Recomendação dos anúncios pelo ROAS do iFood × o ponto de empate do perfil: 1 ÷ (1 − CMV − custo real do perfil sem os anúncios: taxas, entrega, cupons e ajustes, em % das vendas).</p>'
     +'<div class="rkc">'+P.ranking.map(L=>'<div><div class="l1"><span>'+L.posicao+'º '+esc(L.loja)+'</span><span style="white-space:nowrap'+(L.sobra<0?';color:var(--danger)':'')+'">R$ '+nb(L.sobra)+' por R$ 100</span></div>'
-      +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Taxas '+ifpPc(L.taxasPct)+' · entrega iFood '+ifpPc(L.entregaIfoodPct)+' · cupons '+ifpPc(L.promoLojaPct)+' · anúncios '+ifpPc(L.anunciosPct)+' · entrega própria '+ifpPc(L.entregaPct)+' · ajustes − '+ifpPc(L.ajustesPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
+      +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Taxas '+ifpPc(L.taxasPct)+' · entrega iFood '+ifpPc(L.entregaIfoodPct)+' · cupons '+ifpPc(L.promoLojaPct)+' · anúncios '+ifpPc(L.anunciosPct)+' · entrega própria '+ifpPc(L.entregaPct)+' · ajustes − '+ifpPc(L.ajustesPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' · teto '+ifpPc(L.teto)+' '+cor(L.corInvest)+(L.cortarPct?' cortar '+rs(L.cortarRs):'')+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
       +'<div class="l3">'+esc(ifpMotivo(L))+'</div></div>').join('')+'</div>'
     +'<div class="tab-wrap rk-wrap"><table class="tab rk"><tr><th>#</th><th>Loja</th><th class="n">Vendas</th><th class="n">Custo efetivo</th><th>Investimento</th><th>Sobra por R$ 100</th><th>Anúncios</th></tr>'
-    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'<div class="muted" style="font-size:.74rem;line-height:1.35">taxas '+ifpPc(L.taxasPct)+(L.entregaIfoodPct?'<br>entrega iFood '+ifpPc(L.entregaIfoodPct):'')+'<br>cupons '+ifpPc(L.promoLojaPct)+'<br>anúncios '+ifpPc(L.anunciosPct)+(L.entregaPct?'<br>entrega própria '+ifpPc(L.entregaPct):'')+'<br>ajustes − '+ifpPc(L.ajustesPct)+'</div></td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' '+cor(L.corInvest)+'</td>'
+    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'<div class="muted" style="font-size:.74rem;line-height:1.35">taxas '+ifpPc(L.taxasPct)+(L.entregaIfoodPct?'<br>entrega iFood '+ifpPc(L.entregaIfoodPct):'')+'<br>cupons '+ifpPc(L.promoLojaPct)+'<br>anúncios '+ifpPc(L.anunciosPct)+(L.entregaPct?'<br>entrega própria '+ifpPc(L.entregaPct):'')+'<br>ajustes − '+ifpPc(L.ajustesPct)+'</div></td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' <span class="muted">/ teto '+ifpPc(L.teto)+'</span><br>'+cor(L.corInvest)+(L.cortarPct?'<div class="muted" style="font-size:.74rem">cortar '+ifpPc(L.cortarPct)+' = '+rs(L.cortarRs)+'</div>':'')+'</td>'
       +'<td><div class="ifp-sobra"><i class="'+(L.sobra<0?'neg':'')+'" style="width:'+Math.round(Math.abs(L.sobra)/maxS*90)+'px"></i><span style="white-space:nowrap">R$ '+nb(L.sobra)+'</span></div></td>'
       +'<td style="white-space:nowrap">'+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'<span class="muted">sem anúncio</span>')+'</td></tr>').join('')+'</table></div>'
-    +'<div class="ifp-leg"><span>Investimento: '+cor('verde')+' '+cor('amarelo')+' '+cor('vermelho')+' '+cor('acima')+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';
+    +'<div class="ifp-leg"><span>Investimento (anúncios + cupons): teto de cada loja = 100 − CMV − custo sem o investimento − sobra mínima de R$ '+nb(P.sobraMin)+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';
   // anúncios por perfil
   if(P.anuncios.length) h+='<div class="tit" style="margin-top:16px;font-size:15px">Anúncios por perfil</div><div class="tab-wrap"><table class="tab"><tr><th>Loja</th><th>Perfil</th><th class="n">Investido</th><th class="n">Vendas pelo anúncio</th><th class="n">Pedidos</th><th class="n">Clientes novos</th><th class="n">ROAS</th><th class="n">Empate</th><th class="n">Custo por pedido</th></tr>'
     +P.anuncios.map(a=>'<tr><td>'+esc(a.loja||'?')+'</td><td>'+esc(a.perfil||'?')+'</td><td class="n">'+rs(a.investido)+'</td><td class="n">'+rs(a.vendas)+'</td><td class="n">'+a.pedidos+'</td><td class="n">'+a.novos+'</td><td class="n"><span class="tag '+({verde:'vd',amarelo:'am',vermelho:'vm'}[a.cor]||'cz')+'">'+ifpX(a.roas)+'</span></td><td class="n">'+ifpX(a.equilibrio)+'<div class="muted" style="font-size:.72rem">custo sem anúncio '+ifpPc(a.semAnunciosPct)+'</div></td><td class="n">'+rs(a.custoPedido)+'</td></tr>').join('')+'</table></div>';
@@ -675,6 +678,7 @@ function ifpMemoriaHtml(P){ const T=P.tot, M=P.mem, ln=(a,b,v,f)=>'<tr'+(f?' sty
     +ln('Fora do custo','taxa de serviço '+rs(T.servico)+' e parcelamento '+rs(M.conveniencia)+' (pagos pelo cliente); cupons do iFood '+rs(T.ifood)+' (cobrem o desconto do cliente); cupom de entrega da loja '+rs(M.promoDeliv)+' (já está no que o cliente pagou de entrega)','—')
     +ln('Exclusividade','base dos pedidos com comissão de 11% × 1 ponto',rs(T.exclusividade))
     +ln('Sobra de cada R$ 100','100 − CMV '+ifpPc(P.cmv)+' − custo efetivo '+ifpPc(T.custoPct),'R$ '+nb(T.sobra),1)
+    +ln('Teto de investimento','100 − CMV − custo sem anúncios e cupons ('+ifpPc(T.custoPct-T.investPct)+') − sobra mínima R$ '+nb(P.sobraMin)+' = '+ifpPc(T.teto)+' das vendas; hoje '+ifpPc(T.investPct),T.cortarPct?'cortar '+rs(T.cortarRs):'dentro')
     +'</table></div><p class="muted" style="margin:8px 0 0;font-size:.82rem">Empate dos anúncios = 1 ÷ (1 − CMV − custo do perfil sem os anúncios ÷ vendas do perfil). Manter: ROAS do iFood de 1,5 vez o empate ou mais; ajustar: entre o empate e 1,5 vez; pausar: abaixo do empate. Prova: '+(P.provaOk?'a conta fecha nos '+P.provas.length+' perfis.':'NÃO FECHOU, ver avisos.')+'</p></div>'; }
 async function definirFin(){ const s=document.getElementById('finSenha').value.trim(), msg=document.getElementById('finMsg'); if(s.length<4){ msg.textContent='Use pelo menos 4 letras ou números.'; return; }
   try{ const j=await jsonp({action:'cncSenhaFin',chave:CHAVE,nova:hash(s)},30000); msg.textContent=j&&j.ok?'Senha do financeiro salva. Passe para a Duda.':((j&&j.erro)||'Não salvou.'); if(j&&j.ok) document.getElementById('finSenha').value=''; }catch(e){ msg.textContent='Sem conexão. Tente de novo.'; } }

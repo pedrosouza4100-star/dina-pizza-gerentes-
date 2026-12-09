@@ -180,7 +180,8 @@
   // ── painel do iFood: custo, investimento, anúncios e ranking (só com os relatórios carregados) ──
   // limites combinados com o Robson (03/12): investimento (anúncios + promoção paga pela loja) ÷ vendas: verde até 5%, amarelo até 8%, vermelho até 11%, acima = acima do limite
   function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
-  function painelIfood(arquivos, cfg, cmvPct, mes, lojasFiltro, entregaRs) {
+  function painelIfood(arquivos, cfg, cmvPct, mes, lojasFiltro, entregaRs, sobraMin) {
+    const sMin = sobraMin == null || sobraMin === '' ? 30 : Number(sobraMin) || 0; // 09/12 (Robson): sobra mínima de R$ 30 a cada R$ 100 define o teto de investimento de cada loja
     const perfis = (cfg && cfg.perfis) || {}, rels = {}, meses = {};
     arquivos.forEach(function (a) { if (a.ok && a.tipo === 'ifood' && a.resumo && a.competencia) { meses[a.competencia] = 1; rels[a.perfil + '|' + a.competencia] = a; } });
     const lista = Object.keys(meses).sort(); if (!lista.length) return null;
@@ -236,13 +237,17 @@
         roas: x.a.roas, custoPedido: x.a.custoPedido, equilibrio: be, cor: cor, taxa: pf.taxa || 13.6, ticket: Math.round(tk * 100) / 100, entregaPct: entPct, semAnunciosPct: Math.round(sa * 1000) / 10 };
       linhasAds.push(ln); if (ln.loja && lojas[ln.loja]) lojas[ln.loja].ads.push(ln);
     });
+    // teto de investimento (anúncios + cupons) para sobrar a sobra mínima: 100 − CMV − custo sem o investimento − sobra mínima
+    function tetoDe(L) { if (!L.vendas) { L.teto = 0; L.cortarPct = 0; L.cortarRs = 0; L.corInvest = 'dentro'; return; }
+      const tetoExato = Math.max(0, 100 - cmv * 100 - (L.custo - L.invest) / L.vendas * 100 - sMin); // conta sem arredondar
+      L.teto = Math.round(tetoExato * 10) / 10; L.cortarRs = Math.max(0, n2(L.invest - tetoExato / 100 * L.vendas)); L.cortarPct = Math.round(L.cortarRs / L.vendas * 1000) / 10; L.corInvest = L.cortarRs > 0.5 ? 'acima' : 'dentro'; }
     const tot = { vendas: 0, recebido: 0, custo: 0, invest: 0, anuncios: 0, promoLoja: 0, ifood: 0, servico: 0, taxas: 0, entregaIfood: 0, ajustes: 0, entregaPropria: 0, pedidosProprios: 0, exclusividade: 0 };
     Object.keys(porPerfil).forEach(function (p) { const r = porPerfil[p].resumo; tot.exclusividade = n2(tot.exclusividade + (r.base11 || 0) * 0.01); }); // 09/12: 1% da base dos pedidos com comissão de 11%
     const ranking = Object.keys(lojas).map(function (k) {
       const L = lojas[k], pc = function (v) { return L.vendas ? Math.round(v / L.vendas * 1000) / 10 : 0; };
       ['vendas', 'recebido', 'custo', 'invest', 'anuncios', 'promoLoja', 'ifood', 'servico', 'taxas', 'entregaIfood', 'ajustes', 'entregaPropria', 'pedidosProprios'].forEach(function (f) { tot[f] = n2(tot[f] + L[f]); });
       L.taxasPct = pc(L.taxas); L.entregaPct = pc(L.entregaPropria); L.entregaIfoodPct = pc(L.entregaIfood); L.ajustesPct = pc(L.ajustes); L.custoPct = pc(L.custo); L.investPct = pc(L.invest); L.anunciosPct = pc(L.anuncios); L.promoLojaPct = pc(L.promoLoja);
-      L.sobra = Math.round((100 - cmv * 100 - L.custoPct) * 10) / 10; L.corInvest = corInvest(L.investPct);
+      L.sobra = Math.round((100 - cmv * 100 - L.custoPct) * 10) / 10; tetoDe(L);
       L.parteIfood = (L.ifood + L.invest) ? Math.round(L.ifood / (L.ifood + L.invest) * 100) : 0;
       const piorAds = L.ads.reduce(function (w, x) { return !w || ['verde', 'amarelo', 'vermelho'].indexOf(x.cor) > ['verde', 'amarelo', 'vermelho'].indexOf(w.cor) ? x : w; }, null);
       L.recAnuncios = !L.ads.length ? '' : piorAds.cor === 'vermelho' ? 'pausar' : piorAds.cor === 'amarelo' ? 'ajustar' : 'manter';
@@ -251,11 +256,12 @@
     ranking.forEach(function (L, i) { L.posicao = i + 1; });
     const pt = function (v) { return tot.vendas ? Math.round(v / tot.vendas * 1000) / 10 : 0; };
     tot.taxasPct = pt(tot.taxas); tot.entregaPct = pt(tot.entregaPropria); tot.entregaIfoodPct = pt(tot.entregaIfood); tot.ajustesPct = pt(tot.ajustes); tot.anunciosPct = pt(tot.anuncios); tot.promoLojaPct = pt(tot.promoLoja);
-    tot.custoPct = pt(tot.custo); tot.investPct = pt(tot.invest); tot.corInvest = corInvest(tot.investPct); tot.sobra = Math.round((100 - cmv * 100 - tot.custoPct) * 10) / 10;
+    tot.custoPct = pt(tot.custo); tot.investPct = pt(tot.invest); tot.sobra = Math.round((100 - cmv * 100 - tot.custoPct) * 10) / 10; tetoDe(tot);
+    tot.cortarRs = n2(ranking.reduce(function (x, L) { return x + L.cortarRs; }, 0)); tot.cortarPct = pt(tot.cortarRs); tot.corInvest = tot.cortarRs > 0.5 ? 'acima' : 'dentro'; // rede = soma do que cada loja passou do teto (sem compensar uma loja com a folga da outra)
     tot.parteIfood = (tot.ifood + tot.invest) ? Math.round(tot.ifood / (tot.ifood + tot.invest) * 100) : 0;
     const semRel = Object.keys(perfis).filter(function (p) { return !porPerfil[p] && !(lojasFiltro && lojasFiltro.length && lojasFiltro.indexOf(perfis[p].loja) < 0); }).map(function (p) { return p + ' (' + perfis[p].loja + ')'; });
     const semAds = Object.keys(porPerfil).filter(function (p) { return porPerfil[p].resumo.anuncios < 0 && !linhasAds.some(function (x) { return x.perfil === p; }); }).map(function (p) { return p + ' (' + porPerfil[p].loja + ')'; });
-    return { mes: mes, meses: lista, cmv: cmvPct, entregaRs: entregaRs || 0, provas: provas, provaOk: provas.every(function (x) { return x.ok; }), mem: mem, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
+    return { mes: mes, meses: lista, cmv: cmvPct, entregaRs: entregaRs || 0, sobraMin: sMin, provas: provas, provaOk: provas.every(function (x) { return x.ok; }), mem: mem, tot: tot, ranking: ranking, anuncios: linhasAds.sort(function (a, b) { return b.roas - a.roas; }),
       adsNaoLigados: ads.filter(function (x) { return !x.perfil; }).map(function (x) { return x.a; }), adsZerados: adsSem.length, semRelatorio: semRel, semAnuncio: semAds };
   }
   // quarta-feira da semana de pagamento do iFood em que a entrada cai (entra de quarta até a terça seguinte)
