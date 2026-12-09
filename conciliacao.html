@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=14"></script>
+<script src="conciliacao-extrato.js?v=15"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -476,7 +476,7 @@ function expDe(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]
 // lista de pendências: só o que não bateu (o que bateu fica no calendário)
 function pendItens(c){
   const it=[];
-  const dm=diaModo(), dr=dm?CNCX.diaSicredi(AG,c,DIA_FOCO,diaAnt()):null;
+  const dm=diaModo(), dr=dm?CNCX.diaSicredi(AG,c,DIA_FOCO,diaAnt(),diaDias(DIA_FOCO)):null;
   if(dr&&dr.situacao==='diferenca') it.push({id:'dia|'+DIA_FOCO,tipo:'dia_sicredi',bk:'banco',cor:'vm',t:'Sicredi · '+dataBR(DIA_FOCO)+' (Pix e Cielo)',tt:'Sicredi · '+dataBR(DIA_FOCO),d:'tinha que cair '+rs(dr.esperado)+', caiu '+rs(dr.caiu)+(dr.antecipacao?', antecipação '+rs(dr.antecipacao):''),v:dr.dif});
   if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca'||(dm&&g.id==='sicredi')) return;
       it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,bk:'banco',cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
@@ -490,16 +490,22 @@ let PEND_ABERTA='', DET_ABERTO='';
 // 09/12: conferência do dia no Sicredi (Pix e Cielo)
 let DIA_FOCO='', ANT_ABERTA=false;
 (function(){ const d=new Date(); d.setDate(d.getDate()-1); const el=document.getElementById('fDia'); if(el) el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
-function diaModo(){ return DIA_FOCO&&AG&&AG.de===DIA_FOCO&&AG.ate===DIA_FOCO; }
-function diaConferir(){ const v=document.getElementById('fDia').value; if(!v) return; DIA_FOCO=v; ANT_ABERTA=false;
-  document.getElementById('fDe').value=v; document.getElementById('fAte').value=v;
+// 10/12: o Sicredi lança sábado e domingo na segunda. Segunda = sábado + domingo + segunda; sábado ou domingo vão para a segunda seguinte
+function diaIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function diaDias(v){ const d=new Date(v+'T12:00:00'), w=d.getDay(); if(w!==1) return [v]; const s=new Date(d); s.setDate(d.getDate()-2); const o=new Date(d); o.setDate(d.getDate()-1); return [diaIso(s),diaIso(o),v]; }
+function diaModo(){ return DIA_FOCO&&AG&&AG.de===diaDias(DIA_FOCO)[0]&&AG.ate===DIA_FOCO; }
+let DIA_AVISO='';
+function diaConferir(){ let v=document.getElementById('fDia').value; if(!v) return; DIA_AVISO='';
+  const w=new Date(v+'T12:00:00').getDay(); if(w===0||w===6){ const d=new Date(v+'T12:00:00'); d.setDate(d.getDate()+(w===6?2:1)); DIA_AVISO='O Sicredi lança o sábado e o domingo na segunda. Mostrando a segunda-feira '+dataBR(diaIso(d))+', que junta os três dias.'; v=diaIso(d); document.getElementById('fDia').value=v; }
+  DIA_FOCO=v; ANT_ABERTA=false;
+  document.getElementById('fDe').value=diaDias(v)[0]; document.getElementById('fAte').value=v;
   document.querySelector('#abas [data-aba="pend"]').click(); carregar(); }
 function diaAnt(){ const e=expDeId('ant|'+DIA_FOCO); return e?Number(e.valor)||0:0; }
 function expDeId(id){ const L=(INFO&&INFO.explicacoes&&INFO.explicacoes.lista)||[]; return L.find(x=>x.id===id); }
-function diaCalc(){ return diaModo()?CNCX.diaSicredi(AG,confAtual(),DIA_FOCO,diaAnt()):null; }
+function diaCalc(){ return diaModo()?CNCX.diaSicredi(AG,confAtual(),DIA_FOCO,diaAnt(),diaDias(DIA_FOCO)):null; }
 function diaCardHtml(){ const r=diaCalc(); if(!r) return '';
   const ant=expDeId('ant|'+DIA_FOCO), sit={bateu:['vd','bateu'],bateu_credito:['vd','bateu (com o crédito do dia)'],diferenca:['vm','diferença'],sem_extrato:['cz','falta o extrato']}[r.situacao];
-  let h='<div class="card diac"><div class="tit">Sicredi · '+dataBR(DIA_FOCO)+' · Pix e Cielo <span class="tag '+sit[0]+'">'+sit[1]+'</span></div>';
+  const ds=diaDias(DIA_FOCO); let h=(DIA_AVISO?'<div class="aviso">'+esc(DIA_AVISO)+'</div>':'')+'<div class="card diac"><div class="tit">Sicredi · '+(ds.length>1?dataBR(ds[0])+' a '+dataBR(DIA_FOCO)+' (fim de semana entra na segunda)':dataBR(DIA_FOCO))+' · Pix e Cielo <span class="tag '+sit[0]+'">'+sit[1]+'</span></div>';
   if(r.situacao==='sem_extrato') return h+'<p class="muted">Escolha o extrato do Sicredi (.ofx) que tenha o dia '+dataBR(DIA_FOCO)+(r.fimExtrato?' (o extrato carregado vai até '+dataBR(r.fimExtrato)+')':'')+'.</p></div>';
   h+='<div class="lin"><span>Pix das vendas</span><b>'+rs(r.pix)+'</b></div><div class="lin"><span>Débito da Cielo (vendas do dia útil anterior)</span><b>'+rs(r.debito)+'</b></div>'
     +'<div class="lin"><span><b>Tinha que cair</b></span><b>'+rs(r.esperado)+'</b></div>'
