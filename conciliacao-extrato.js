@@ -289,7 +289,10 @@
     if (g) { out.fimExtrato = g.fimExtrato || ''; out.temExtrato = !!g.fimExtrato && dia <= g.fimExtrato; (g.dias || []).forEach(function (x) { if (DS.indexOf(x.dia) < 0) return; out.caiu = n2(out.caiu + x.caiu + (x.antCaiu || 0)); out.qtd += x.qtdCaiu || 0; }); }
     const tol = Math.max(5, out.esperado * 0.02);
     out.dif = n2(out.caiu - out.antecipacao - out.esperado); out.difComCredito = n2(out.dif - out.credito);
-    out.situacao = !out.temExtrato ? 'sem_extrato' : Math.abs(out.dif) <= tol ? 'bateu' : (out.credito > 0 && Math.abs(out.difComCredito) <= Math.max(tol, out.credito * 0.02)) ? 'bateu_credito' : 'diferenca';
+    // 10/12 (Robson): 3 situações para a Rosi: bateu (até 2%), olhar amanhã (até 5%: costuma ser a virada da meia-noite, que compensa no dia seguinte), diferença (explicar)
+    out.situacao = !out.temExtrato ? 'sem_extrato' : Math.abs(out.dif) <= tol ? 'bateu' : (out.credito > 0 && Math.abs(out.difComCredito) <= Math.max(tol, out.credito * 0.02)) ? 'bateu_credito'
+      : Math.abs(out.dif) <= Math.max(5, out.esperado * 0.05) ? 'olhar' : 'diferenca';
+    out.pct = out.esperado ? n2(out.dif / out.esperado * 100) : 0;
     out.tol = n2(tol); return out;
   }
   function painelIfood(arquivos, cfg, cmvPct, mes, lojasFiltro, entregaRs, sobraMin) {
