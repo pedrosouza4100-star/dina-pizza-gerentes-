@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=21"></script>
+<script src="conciliacao-extrato.js?v=22"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -232,6 +232,8 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
 .tab.td .tag{margin-left:0;margin-top:3px}
 .aviso{border-left:4px solid var(--yellow);background:rgba(234,179,8,.08);padding:10px 12px;border-radius:10px;font-size:.85rem;margin-bottom:8px}
 .erro{border-left:4px solid var(--danger);background:rgba(239,68,68,.08);padding:10px 12px;border-radius:10px;font-size:.85rem;margin-bottom:8px}
+/* 10/12 (Robson): todo erro já diz o que fazer */
+.erro::after{content:'Se continuar: tire um print desta tela e mande ao Robson no WhatsApp, explicando o que estava fazendo.';display:block;margin-top:6px;font-weight:700}
 .barra{height:8px;background:var(--surface);border-radius:8px;overflow:hidden;margin-top:8px}
 .barra i{display:block;height:100%;background:var(--gold);width:0;transition:width .4s}
 #login{max-width:420px;margin:12vh auto 0}
@@ -264,10 +266,10 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
         <div><label for="fDe">De</label><input id="fDe" type="date"></div>
         <div><label for="fAte">Até</label><input id="fAte" type="date"></div>
         <div><label>Lojas</label><details class="lojas" id="lojasBox"><summary id="lojasTxt">Todas as lojas</summary><div class="lojas-p" id="lojasP"></div></details></div>
-        <div><button class="btn" style="width:100%" onclick="carregar()">Ver</button></div>
+        <div><button class="btn sec" style="width:100%" onclick="carregar()">Ver o período</button></div>
       </div>
       <div class="arq-bar"><label class="subir" for="extArq">📄 Escolher arquivos: extratos do banco, relatórios do iFood e da Cielo<input id="extArq" type="file" multiple onchange="extLer(this.files)"></label><span class="muted" id="arqResumo"></span></div>
-      <div class="dia-bar"><label for="fDia">Conferir um dia no Sicredi (Pix e Cielo)</label><div><input id="fDia" type="date"><button class="btn sec" type="button" onclick="diaConferir()">Conferir o dia</button></div></div>
+      <div class="dia-bar"><label for="fDia">Conferir um dia no Sicredi (Pix e Cielo)</label><div><input id="fDia" type="date"><button class="btn" type="button" onclick="diaConferir()">Conferir o dia</button></div></div>
       <div id="sugPer"></div>
       <div id="prog" style="display:none"><p class="muted" id="progTxt" style="margin-top:10px"></p><div class="barra"><i id="progBar"></i></div></div>
     </div>
@@ -421,11 +423,13 @@ async function extLer(files){
   const vistos={}, unicos=[]; for(let i=lidos.length-1;i>=0;i--){ const a=lidos[i], k=a.ok&&a.tipo==='ifood'?'if|'+a.perfil+'|'+a.competencia:'arq|'+a.arquivo; if(vistos[k]) continue; vistos[k]=1; unicos.unshift(a); }
   const nomes=unicos.map(a=>a.arquivo), chIf=unicos.filter(a=>a.ok&&a.tipo==='ifood').map(a=>a.perfil+'|'+a.competencia);
   const saem=EXT.filter(a=>!(nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)));
-  EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(unicos);
+  EXT=EXT.filter(a=>nomes.indexOf(a.arquivo)<0&&!(a.tipo==='ifood'&&chIf.indexOf(a.perfil+'|'+a.competencia)>=0)).concat(unicos.filter(a=>a.ok)); // 10/12: arquivo que não deu para ler só avisa (não fica na lista)
   saem.forEach(a=>extIdbApagar(a.arquivo)); unicos.forEach(a=>{ if(a.ok&&bufs[a.arquivo]) extIdbGuardar(a.arquivo,bufs[a.arquivo]); });
   CNCX.classificar(EXT,INFO.extrato); document.getElementById('extArq').value='';
   extArqsDesenhar();
   if(AG) desenhar();
+  // 10/12: arquivo que não deu para ler avisa na hora (antes só em Ajustes)
+  const ruins=unicos.filter(a=>!a.ok); if(ruins.length) document.getElementById('msgs').insertAdjacentHTML('afterbegin',ruins.map(a=>'<div class="erro">O arquivo "'+esc(a.arquivo)+'" não foi lido: '+esc(a.erro||'formato desconhecido')+' Confira se escolheu o arquivo certo (extrato .ofx do banco, relatório .xlsx do iFood ou .csv da Cielo).</div>').join(''));
 }
 // 03/12: a tela só SUGERE o período dos extratos (antes trocava sozinha e, misturando meses, ia para o mais antigo)
 function extUsarPeriodo(de,ate){ document.getElementById('fDe').value=de; document.getElementById('fAte').value=ate; carregar(); }
@@ -539,7 +543,7 @@ function pendItens(c){
   if(dr&&dr.situacao==='diferenca') it.push({id:'dia|'+DIA_FOCO,tipo:'dia_sicredi',bk:'banco',cor:'vm',t:'Sicredi · '+dataBR(DIA_FOCO)+' (Pix e Cielo)',tt:'Sicredi · '+dataBR(DIA_FOCO),d:'tinha que cair '+rs(dr.esperado)+', caiu '+rs(dr.caiu)+(dr.antecipacao?', antecipação '+rs(dr.antecipacao):''),v:dr.dif});
   if(c){ c.grupos.forEach(g=>{ if(g.sit!=='diferenca'||(dm&&g.id==='sicredi')) return;
       it.push({id:'grp|'+g.id+'|'+c.de+'|'+c.ate,tipo:'grupo:'+g.id,bk:'banco',cor:Math.abs(g.dif)<=Math.max(50,Math.abs(g.esperado)*0.05)?'am':'vm',t:g.banco+' · '+g.nome,
-        d:dataBR(c.de)+' a '+dataBR(c.ate)+': caiu '+rs(Math.abs(g.dif))+(g.dif<0?' a menos':' a mais')+' do que tinha que cair ('+rs(g.esperado)+' × '+rs(g.caiu)+')',v:g.dif,g:g}); });
+        d:dataBR(c.de)+' a '+dataBR(c.ate)+': caiu '+rs(Math.abs(g.dif))+(g.dif<0?' a menos':' a mais')+' do que tinha que cair ('+rs(g.esperado)+' × '+rs(g.caiu)+')'+(g.id==='sicredi'&&g.dif<0&&!EXT.some(a=>a.ok&&a.tipo==='neg')?'. Se houve antecipação, escolha também os relatórios de negociação da Cielo (.csv) dos meses anteriores: sem eles, o crédito antecipado conta como se faltasse.':''),v:g.dif,g:g}); });
     c.outros.forEach(o=>it.push({id:'out|'+o.banco+'|'+hTxt(o.texto),tipo:'outros:'+o.banco,cor:'am',bk:'outros',banco:o.banco,t:'"'+o.texto+'"',d:o.qtd+' vez(es) no extrato',v:o.valor,tt:'Entrada não reconhecida · '+o.banco})); }
   (AG&&AG.semRegra||[]).forEach(x=>it.push({id:'sr|'+x.loja+'|'+x.formas.join('+'),tipo:x.naoUsa?'naousa':'semregra',bk:x.naoUsa?'naousa':'semregra',cor:x.naoUsa?'vm':'am',
     tt:(x.naoUsa?'Forma que a Dina não usa mais':'Forma de pagamento sem regra')+' · '+x.loja,t:x.loja,d:x.formas.join(', ')+' · '+x.qtd+' venda(s)'+(x.naoUsa?': conferir o lançamento no caixa':''),v:-x.bruto}));
@@ -578,11 +582,12 @@ function antBlocoHtml(){ const A=antAuto(); if(!A.lista.length) return '';
         +L.map(n=>'<tr><td>'+(n.dia?dataBR(n.dia):'<span class="tag am">não achei</span>')+'</td><td>'+esc(n.id)+'</td><td class="n">'+nb(n.antecipado)+'</td><td class="n">'+nb(n.taxa)+'</td><td class="n">'+String(n.taxaPct).replace('.',',')+'%</td><td class="n">'+nb(n.liquido)+'</td><td class="muted">'+esc(n.pagtoDe.slice(8)+'/'+n.pagtoDe.slice(5,7))+' a '+esc(n.pagtoAte.slice(8)+'/'+n.pagtoAte.slice(5,7))+'</td></tr>').join('')+'</table></div>'; }).join('')
     +(semDia&&A.temSicredi?'<div class="aviso" style="margin-top:8px">Não achei no extrato do Sicredi o dia de '+semDia+' antecipação(ões). Confira se o extrato carregado cobre a data da negociação.</div>':!A.temSicredi?'<div class="aviso" style="margin-top:8px">Escolha também o extrato do Sicredi para achar o dia de cada antecipação.</div>':'')); }
 function diaCardHtml(){ const r=diaCalc(); if(!r) return '';
-  const ant=expDeId('ant|'+DIA_FOCO), au=diaAntAuto(), sit={bateu:['vd','✅ bateu'],bateu_credito:['vd','✅ bateu (com o crédito do dia)'],olhar:['am','🟡 olhar amanhã'],diferenca:['vm','🔴 explicar'],sem_extrato:['cz','falta o extrato']}[r.situacao];
+  let ant=expDeId('ant|'+DIA_FOCO), au=diaAntAuto(), sit={bateu:['vd','✅ bateu'],bateu_credito:['vd','✅ bateu (com o crédito do dia)'],olhar:['am','🟡 olhar amanhã'],diferenca:['vm','🔴 explicar'],sem_extrato:['cz','falta o extrato']}[r.situacao];
   const pcTxt=(r.pct>0?'+':r.pct<0?'−':'')+String(Math.abs(r.pct)).replace('.',',')+'%';
-  const oque={bateu:'Bateu. Nada a fazer neste dia.',bateu_credito:'Bateu. Nada a fazer neste dia.',olhar:'Diferença de '+pcTxt+'. Costuma ser a virada da meia-noite (venda depois da meia-noite conta no dia seguinte). Confira amanhã: se o próximo dia vier para o outro lado, compensou. Se for o 3º dia seguido em amarelo para o mesmo lado, toque em Explicar na aba Pendências.',diferenca:'Diferença de '+pcTxt+'. Toque em Explicar (aba Pendências, logo abaixo) e escreva o motivo. Se não souber, avise o Robson.'}[r.situacao]||'';
+  const exDia=r.situacao==='diferenca'?expDe('dia|'+DIA_FOCO):null; if(exDia) sit=['vd','✔ explicado'];
+  const oque=exDia?{diferenca:'Explicado: '+exDia.motivo+(exDia.nota?' · '+exDia.nota:'')+' ('+exDia.quem+'). Nada mais a fazer neste dia.'}:{bateu:'Bateu. Nada a fazer neste dia.',bateu_credito:'Bateu. Nada a fazer neste dia.',olhar:'Diferença de '+pcTxt+'. Costuma ser a virada da meia-noite (venda depois da meia-noite conta no dia seguinte). Confira amanhã: se o próximo dia vier para o outro lado, compensou. Se for o 3º dia seguido em amarelo para o mesmo lado, tire um print e mande ao Robson.',diferenca:'Diferença de '+pcTxt+'. '+(r.dif>0&&!r.antecipacao?'Caiu a mais: se teve antecipação da Cielo neste dia, escolha também o relatório "Sua negociação detalhada" (.csv) da Cielo e confira de novo. Se não teve, t':'T')+'oque em "Explicar esta diferença" (aqui embaixo) e escreva o motivo. Se não souber o motivo: tire um print desta tela e mande ao Robson no WhatsApp, escrevendo o que você viu.'}[r.situacao]||'';
   const ds=diaDias(DIA_FOCO); let h=(DIA_AVISO?'<div class="aviso">'+esc(DIA_AVISO)+'</div>':'')+'<div class="card diac"><div class="tit">Sicredi · '+(ds.length>1?dataBR(ds[0])+' a '+dataBR(DIA_FOCO)+' (fim de semana entra na segunda)':dataBR(DIA_FOCO))+' · Pix e Cielo <span class="tag '+sit[0]+'">'+sit[1]+'</span></div>';
-  if(r.situacao==='sem_extrato') return h+'<p class="muted">Escolha o extrato do Sicredi (.ofx) que tenha o dia '+dataBR(DIA_FOCO)+(r.fimExtrato?' (o extrato carregado vai até '+dataBR(r.fimExtrato)+')':'')+'.</p></div>';
+  if(r.situacao==='sem_extrato') return h+'<div class="dia-oque cz"><b>O que fazer:</b> '+(r.fimExtrato?'o extrato que está aqui vai só até '+dataBR(r.fimExtrato)+'. ':'')+'Baixe de novo o extrato do Sicredi (.ofx), do dia 1 do mês até hoje, e escolha em "Escolher arquivos".'+(DIA_FOCO>=hojeIso()?' Este dia ainda não terminou: confira amanhã.':'')+'</div></div>';
   h+='<div class="lin"><span>Pix das vendas</span><b>'+rs(r.pix)+'</b></div><div class="lin"><span>Débito da Cielo (vendas do dia útil anterior)</span><b>'+rs(r.debito)+'</b></div>'
     +'<div class="lin"><span><b>Tinha que cair</b></span><b>'+rs(r.esperado)+'</b></div>'
     +'<div class="lin"><span>Caiu no Sicredi (Cielo e Pix, '+r.qtd+' lançamento(s))</span><b>'+rs(r.caiu)+'</b></div>'
@@ -590,9 +595,12 @@ function diaCardHtml(){ const r=diaCalc(); if(!r) return '';
     +'<div class="lin"><span><b>Diferença</b> (caiu − antecipação − tinha que cair)</span><b style="color:var(--'+(r.situacao==='diferenca'?'danger':r.situacao==='olhar'?'yellow':'green')+')">'+(r.dif>0?'+ ':r.dif<0?'− ':'')+rs(Math.abs(r.dif))+'</b></div>'
     +(oque?'<div class="dia-oque '+sit[0]+'"><b>O que fazer:</b> '+esc(oque)+'</div>':'')
     +'<p class="muted" style="margin:8px 0 0;font-size:.82rem">Crédito da Cielo que venceria neste dia: '+rs(r.credito)+'. Ele fica fora da conta porque normalmente já foi antecipado'+(r.situacao==='bateu_credito'?'; neste dia ele caiu sem antecipar e a conta bate com ele':'')+'.</p>';
-  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(ant?'<button class="btn sec peq" onclick="antDesfazer()">Desfazer a antecipação marcada</button>':au.negs.length?'<span class="muted" style="font-size:.85rem">✔ Antecipação achada pelo relatório da Cielo: nada a marcar.</span>':'<button class="btn sec peq" onclick="ANT_ABERTA=!ANT_ABERTA;telaNova()">Antecipou neste dia e não tem o relatório da Cielo? Marcar à mão</button>')+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">'+(r.situacao==='diferenca'&&!expDeId('dia|'+DIA_FOCO)?'<button class="btn" onclick="diaExplicar()">Explicar esta diferença</button>':'')+(ant?'<button class="btn sec peq" onclick="antDesfazer()">Desfazer a antecipação marcada</button>':au.negs.length?'<span class="muted" style="font-size:.85rem">✔ Antecipação achada pelo relatório da Cielo: nada a marcar.</span>':'<button class="btn sec peq" onclick="ANT_ABERTA=!ANT_ABERTA;telaNova()">Antecipou neste dia e não tem o relatório da Cielo? Marcar à mão</button>')+'</div>';
   if(ANT_ABERTA&&!ant) h+='<div class="fm"><label for="antV">Quanto entrou de antecipação neste dia (R$)</label><input id="antV" inputmode="decimal" placeholder="Ex.: 25000,00"><label for="antN">Nota (opcional)</label><input id="antN" maxlength="300" placeholder="Ex.: antecipei pelo app da Cielo às 10h"><div style="display:flex;gap:8px"><button class="btn peq" onclick="antSalvar()">Salvar</button><button class="btn sec peq" onclick="ANT_ABERTA=false;telaNova()">Cancelar</button></div><div class="d" id="antMsg"></div></div>';
   return h+'</div>'; }
+// 10/12: o vermelho abre a explicação direto (antes ficava dentro do bloco fechado "Bancos com diferença")
+function hojeIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function diaExplicar(){ PEND_ABERTA='dia|'+DIA_FOCO; telaNova(); setTimeout(()=>{ const f=document.querySelector('#aba-pend .fm'); if(f) f.scrollIntoView({block:'center',behavior:'smooth'}); const n=document.getElementById('expN'); if(n) n.focus({preventScroll:true}); },60); }
 async function antSalvar(){ const v=Number(String(document.getElementById('antV').value).replace(/\./g,'').replace(',','.')), msg=document.getElementById('antMsg');
   if(!(v>0)){ msg.textContent='Digite o valor que entrou.'; return; } msg.textContent='Salvando…';
   try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:'ant|'+DIA_FOCO,mes:DIA_FOCO.slice(0,7),tipo:'antecipacao',titulo:'Antecipação da Cielo · '+dataBR(DIA_FOCO),valor:v,motivo:'Antecipação da Cielo',nota:document.getElementById('antN').value},30000);
@@ -613,11 +621,16 @@ function pendBlocos(lista,linha){
     if(xs.some(x=>x.id===PEND_ABERTA||x.id===DET_ABERTO)) BLOCOS_ABERTOS['pend|'+k]=true;
     return blocoAbre('pend',k,nome,xs.length+' pendência(s)',rs(tot),corpo); }).join(''); }
 function telaNova(){
-  const c=confAtual(), it=pendItens(c), abertos=it.filter(x=>!expDe(x.id)), feitos=it.filter(x=>expDe(x.id));
+  const c=confAtual(), dm=diaModo(), it=pendItens(c).filter(x=>!dm||x.tipo==='dia_sicredi'), abertos=it.filter(x=>!expDe(x.id)), feitos=it.filter(x=>expDe(x.id));
   // topo
   let ok=0, tot=0; if(c) c.grupos.forEach(g=>{ if(g.sit==='sem_extrato'||g.sit==='aguardando') return; tot++; if(g.sit==='caiu'||expDe('grp|'+g.id+'|'+c.de+'|'+c.ate)) ok++; });
   const pct=tot?Math.round(ok/tot*100):0, dif=abertos.reduce((a,x)=>a+Math.abs(x.v||0),0);
-  document.getElementById('topo').innerHTML=(AG?'<div class="per">'+esc(lojasNome())+' · '+dataBR(AG.de)+' a '+dataBR(AG.ate)+'</div>':'')+'<div><div class="r">Conferido</div><div class="v">'+(c?pct+'%':'—')+'</div><div class="s">'+(c?ok+' de '+tot+' grupos de banco batem':'escolha os extratos para conferir')+'</div></div>'
+  // 10/12: conferindo um dia, o topo mostra só o dia (os números do período confundiam)
+  const dr=dm?diaCalc():null, drSit=dr?(dr.situacao==='diferenca'&&expDe('dia|'+DIA_FOCO)?['vd','✔ explicado']:{bateu:['vd','✅ bateu'],bateu_credito:['vd','✅ bateu'],olhar:['am','🟡 olhar amanhã'],diferenca:['vm','🔴 explicar'],sem_extrato:['cz','falta o extrato']}[dr.situacao]):null;
+  if(dr) document.getElementById('topo').innerHTML='<div class="per">Sicredi · Pix e Cielo</div><div><div class="r">Dia conferido</div><div class="v">'+dataBR(DIA_FOCO)+'</div><div class="s">'+(diaDias(DIA_FOCO).length>1?'junto com sábado e domingo':'&nbsp;')+'</div></div>'
+    +'<div><div class="r">Situação</div><div class="v"><span class="tag '+drSit[0]+'" style="font-size:1rem;margin:0">'+drSit[1]+'</span></div><div class="s">&nbsp;</div></div>'
+    +'<div><div class="r">Diferença</div><div class="v">'+(dr.situacao==='sem_extrato'?'—':(dr.dif>0?'+ ':dr.dif<0?'− ':'')+rs(Math.abs(dr.dif)))+'</div><div class="s">'+(dr.situacao==='sem_extrato'?'falta o extrato':'caiu − antecipação − tinha que cair')+'</div></div>';
+  else document.getElementById('topo').innerHTML=(AG?'<div class="per">'+esc(lojasNome())+' · '+dataBR(AG.de)+' a '+dataBR(AG.ate)+'</div>':'')+'<div><div class="r">Conferido</div><div class="v">'+(c?pct+'%':'—')+'</div><div class="s">'+(c?ok+' de '+tot+' grupos de banco batem':'escolha os extratos para conferir')+'</div></div>'
     +'<div><div class="r">Pendências</div><div class="v">'+abertos.length+'</div><div class="s">'+(feitos.length?feitos.length+' já explicada(s)':'&nbsp;')+'</div></div>'
     +'<div><div class="r">Em diferença</div><div class="v">'+rs(dif)+'</div><div class="s">soma das pendências abertas</div></div>';
   const q=document.getElementById('qPend'); q.textContent=abertos.length; q.hidden=!abertos.length;
@@ -631,7 +644,8 @@ function telaNova(){
   let h='<div class="card"><div class="tit">O que precisa de você</div><p class="muted" style="margin:0 0 6px">Só aparece o que não bateu. O que bateu fica no calendário. Explicou, sai da lista.</p>';
   if(!AG) h+='<p class="muted">Carregando a agenda…</p>';
   else if(!c&&!abertos.length) h+='<p class="muted">Escolha os extratos (.ofx) na barra de cima para conferir com os bancos.</p>';
-  else h+=abertos.length?pendBlocos(abertos,linha):'<p class="muted">Tudo conferido. Nada para resolver.</p>';
+  else h+=abertos.length?pendBlocos(abertos,linha):'<p class="muted">'+(dm?'Nada para resolver neste dia.':'Tudo conferido. Nada para resolver.')+'</p>';
+  if(dm) h+='<p class="muted" style="margin:8px 0 0;font-size:.82rem">Aqui aparece só o dia conferido. As outras pendências (outros bancos, formas de pagamento do caixa) ficam em "Ver o período".</p>';
   if(abertos.length&&!servNovo()) h+='<div class="aviso" style="margin-top:8px">Para explicar as pendências, cole o Conciliacao.gs novo no Apps Script.</div>';
   h+=(feitos.length?blocoAbre('pend','exp','✅ Explicados',feitos.length+' pendência(s) já explicada(s)','',feitos.map(linha).join('')):'')+'</div>';
   document.getElementById('aba-pend').innerHTML=lojasAvisoConf()+diaCardHtml()+h;
