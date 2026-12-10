@@ -279,13 +279,14 @@
   // 09/12 (validação com o extrato real de novembro): o Sicredi lança o Pix e a Cielo do sábado e do domingo na segunda. Na segunda, a conta junta sábado, domingo e segunda (dias).
   function diaSicredi(agenda, conf, dia, antecipacao, dias) {
     const DS = dias && dias.length ? dias : [dia];
+    // 10/12: o conferir já tira a antecipação do "caiu" (antCaiu); aqui ela volta e é tirada à parte (antecipacao)
     const out = { dia: dia, dias: DS, pix: 0, debito: 0, credito: 0, esperado: 0, caiu: 0, qtd: 0, temExtrato: false, fimExtrato: '', antecipacao: n2(Number(antecipacao) || 0), porLoja: {} };
     (agenda && agenda.linhas || []).forEach(function (l) { if (l.conf !== 'sicredi' || DS.indexOf(l.previsto) < 0) return;
       if (DIA_PIXDEB.indexOf(l.regra) >= 0) { if (l.regra === 'pix') out.pix = n2(out.pix + l.liquido); else out.debito = n2(out.debito + l.liquido); out.porLoja[l.loja] = n2((out.porLoja[l.loja] || 0) + l.liquido); }
       else if (DIA_CRED.indexOf(l.regra) >= 0) out.credito = n2(out.credito + l.liquido); });
     out.esperado = n2(out.pix + out.debito);
     const g = conf && (conf.grupos || []).filter(function (x) { return x.id === 'sicredi'; })[0];
-    if (g) { out.fimExtrato = g.fimExtrato || ''; out.temExtrato = !!g.fimExtrato && dia <= g.fimExtrato; (g.dias || []).forEach(function (x) { if (DS.indexOf(x.dia) < 0) return; out.caiu = n2(out.caiu + x.caiu); out.qtd += x.qtdCaiu || 0; }); }
+    if (g) { out.fimExtrato = g.fimExtrato || ''; out.temExtrato = !!g.fimExtrato && dia <= g.fimExtrato; (g.dias || []).forEach(function (x) { if (DS.indexOf(x.dia) < 0) return; out.caiu = n2(out.caiu + x.caiu + (x.antCaiu || 0)); out.qtd += x.qtdCaiu || 0; }); }
     const tol = Math.max(5, out.esperado * 0.02);
     out.dif = n2(out.caiu - out.antecipacao - out.esperado); out.difComCredito = n2(out.dif - out.credito);
     out.situacao = !out.temExtrato ? 'sem_extrato' : Math.abs(out.dif) <= tol ? 'bateu' : (out.credito > 0 && Math.abs(out.difComCredito) <= Math.max(tol, out.credito * 0.02)) ? 'bateu_credito' : 'diferenca';
