@@ -142,13 +142,15 @@ input,select{width:100%;background:var(--surface);border:1px solid var(--border)
   #ifp .tab{font-size:10.5px}
   #ifp .tab td div{max-width:none!important}
   #ifp .rk{table-layout:fixed}
+  /* 10/12: custo efetivo e investimento mais largos (no papel a lista do custo passava por cima do investimento) */
   #ifp .rk th:nth-child(1){width:4%}
-  #ifp .rk th:nth-child(2){width:33%}
-  #ifp .rk th:nth-child(3){width:15%}
-  #ifp .rk th:nth-child(4){width:9%}
-  #ifp .rk th:nth-child(5){width:16%}
+  #ifp .rk th:nth-child(2){width:27%}
+  #ifp .rk th:nth-child(3){width:12%}
+  #ifp .rk th:nth-child(4){width:15%}
+  #ifp .rk th:nth-child(5){width:18%}
   #ifp .rk th:nth-child(6){width:14%}
-  #ifp .rk th:nth-child(7){width:9%}
+  #ifp .rk th:nth-child(7){width:10%}
+  #ifp .rk td{overflow:hidden}
   #ifp .rk td{white-space:normal!important}
   #ifp .rk td.n{white-space:nowrap!important}
   #ifp .ifp-sobra{min-width:0}
@@ -694,7 +696,7 @@ function ifpDesenhar(){
       +'<div class="l2"><span>Vendas '+rs(L.vendas)+'</span><span>Custo efetivo '+ifpPc(L.custoPct)+'</span><span>Taxas '+ifpPc(L.taxasPct)+' · entrega iFood '+ifpPc(L.entregaIfoodPct)+' · cupons '+ifpPc(L.promoLojaPct)+' · anúncios '+ifpPc(L.anunciosPct)+' · entrega própria '+ifpPc(L.entregaPct)+' · ajustes − '+ifpPc(L.ajustesPct)+'</span><span>Investimento '+ifpPc(L.investPct)+' · teto '+ifpPc(L.teto)+' '+cor(L.corInvest)+(L.cortarPct?' cortar '+rs(L.cortarRs):'')+'</span><span>Anúncios '+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'—')+'</span></div>'
       +'<div class="l3">'+esc(ifpMotivo(L))+'</div></div>').join('')+'</div>'
     +'<div class="tab-wrap rk-wrap"><table class="tab rk"><tr><th>#</th><th>Loja</th><th class="n">Vendas</th><th class="n">Custo efetivo</th><th>Investimento</th><th>Sobra por R$ 100</th><th>Anúncios</th></tr>'
-    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'<div class="muted" style="font-size:.74rem;line-height:1.35">taxas '+ifpPc(L.taxasPct)+(L.entregaIfoodPct?'<br>entrega iFood '+ifpPc(L.entregaIfoodPct):'')+'<br>cupons '+ifpPc(L.promoLojaPct)+'<br>anúncios '+ifpPc(L.anunciosPct)+(L.entregaPct?'<br>entrega própria '+ifpPc(L.entregaPct):'')+'<br>ajustes − '+ifpPc(L.ajustesPct)+'</div></td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' <span class="muted">/ teto '+ifpPc(L.teto)+'</span><br>'+cor(L.corInvest)+(L.cortarPct?'<div class="muted" style="font-size:.74rem">cortar '+ifpPc(L.cortarPct)+' = '+rs(L.cortarRs)+'</div>':'')+'</td>'
+    +P.ranking.map(L=>'<tr><td><b>'+L.posicao+'º</b></td><td><b>'+esc(L.loja)+'</b><div class="muted" style="font-size:.78rem;max-width:34em">'+esc(ifpMotivo(L))+'</div></td><td class="n">'+rs(L.vendas)+'</td><td class="n">'+ifpPc(L.custoPct)+'<div class="muted" style="font-size:.74rem;line-height:1.35">taxas '+ifpPc(L.taxasPct)+(L.entregaIfoodPct?'<br>entrega iFood '+ifpPc(L.entregaIfoodPct):'')+'<br>cupons '+ifpPc(L.promoLojaPct)+'<br>anúncios '+ifpPc(L.anunciosPct)+(L.entregaPct?'<br>entrega própria '+ifpPc(L.entregaPct):'')+'<br>ajustes − '+ifpPc(L.ajustesPct)+'</div></td><td style="white-space:nowrap">'+ifpPc(L.investPct)+' <span class="muted">/ teto '+ifpPc(L.teto)+'</span><br>'+cor(L.corInvest)+(L.cortarPct?'<div class="muted" style="font-size:.74rem">cortar '+ifpPc(L.cortarPct)+' = <span style="white-space:nowrap">'+rs(L.cortarRs)+'</span></div>':'')+'</td>'
       +'<td><div class="ifp-sobra"><i class="'+(L.sobra<0?'neg':'')+'" style="width:'+Math.round(Math.abs(L.sobra)/maxS*90)+'px"></i><span style="white-space:nowrap">R$ '+nb(L.sobra)+'</span></div></td>'
       +'<td style="white-space:nowrap">'+(L.recAnuncios?'<span class="tag '+IFP_REC[L.recAnuncios][0]+'">'+IFP_REC[L.recAnuncios][1]+'</span>':'<span class="muted">sem anúncio</span>')+'</td></tr>').join('')+'</table></div>'
     +'<div class="ifp-leg"><span>Investimento (anúncios + cupons): teto de cada loja = 100 − CMV − custo sem o investimento − sobra mínima de R$ '+nb(P.sobraMin)+'</span><span>Anúncios: <span class="tag vd">manter</span> ROAS 1,5 vez o empate ou mais · <span class="tag am">ajustar</span> entre o empate e 1,5 vez · <span class="tag vm">pausar</span> abaixo do empate</span></div>';
