@@ -38,7 +38,9 @@
     const ds = linhas.map(function (l) { return l.dia; }).sort();
     if (!ini && ds.length) ini = ds[0];
     if (!fim && ds.length) fim = ds[ds.length - 1];
-    return { ok: true, arquivo: nomeArquivo || '', banco: banco, contaFim: conta.replace(/\D/g, '').slice(-4), ini: ini, fim: fim, linhas: linhas };
+    // 10/12: o banco escreve no DTEND a data final do filtro (ex.: 31/12 num extrato baixado em 09/12); vale o último lançamento
+    const fimDeclarado = fim; if (ds.length && fim > ds[ds.length - 1]) fim = ds[ds.length - 1];
+    return { ok: true, arquivo: nomeArquivo || '', banco: banco, contaFim: conta.replace(/\D/g, '').slice(-4), ini: ini, fim: fim, fimDeclarado: fimDeclarado, linhas: linhas };
   }
 
   // ── leitor de .xlsx (zip + XML), só o necessário para o relatório do iFood ──
@@ -484,6 +486,17 @@
       const g = grupo(l.conf || 'sem_grupo'), d = g.dias[l.previsto] || (g.dias[l.previsto] = { dia: l.previsto, esperado: 0, caiu: 0, qtdCaiu: 0 });
       d.esperado = n2(d.esperado + l.liquido);
     });
+    // 10/12 (Robson): no Cartões e Pix (Sicredi) o crédito da Cielo que já foi antecipado (relatórios de negociação) sai do "tinha que cair"
+    // no dia em que venceria (até o crédito previsto naquele dia), e o dinheiro da antecipação sai do "caiu" no dia em que entrou.
+    // Com só algumas lojas escolhidas não dá para separar (a Cielo antecipa o total): fica como estava.
+    const antC = (agenda.lojas && agenda.lojas.length) ? { lista: [], porDia: {} } : antecipacoes(arquivos), antVence = {}, credDia = {};
+    antC.lista.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { antVence[d] = n2((antVence[d] || 0) + n.porData[d]); }); });
+    (agenda.linhas || []).forEach(function (l) { if (l.conf === 'sicredi' && REG_CRED.indexOf(l.regra) >= 0) credDia[l.previsto] = n2((credDia[l.previsto] || 0) + l.liquido); });
+    if (antC.lista.length) {
+      const g = grupo('sicredi'); g.antEsp = 0; g.antCaiu = 0;
+      Object.keys(antVence).forEach(function (d) { if (d < de || d > ate) return; const tira = n2(Math.min(antVence[d], credDia[d] || 0)); if (!(tira > 0)) return;
+        const x = g.dias[d] || (g.dias[d] = { dia: d, esperado: 0, caiu: 0, qtdCaiu: 0 }); x.esperado = n2(x.esperado - tira); x.antEsp = tira; g.antEsp = n2(g.antEsp + tira); });
+    }
     arquivos.forEach(function (a) {
       if (!a.ok || a.tipo) return;
       a.linhas.forEach(function (l) {
@@ -497,15 +510,19 @@
         d.caiu = n2(d.caiu + l.valor); d.qtdCaiu++;
         if (!g.fimExtrato || a.fim > g.fimExtrato) g.fimExtrato = a.fim;
       });
+      // (10/12) o dinheiro das antecipações sai do "caiu" do Sicredi no dia em que entrou
       // conta do iFood com extrato carregado: vale como "tem extrato" mesmo sem entrada no período
       if (temRel && a.ifoodConta && grupos['ifc_' + a.ifoodConta]) { const g = grupos['ifc_' + a.ifoodConta]; if (!g.fimExtrato || a.fim > g.fimExtrato) g.fimExtrato = a.fim; }
     });
+    if (antC.lista.length && grupos.sicredi) { const g = grupos.sicredi;
+      Object.keys(antC.porDia || {}).forEach(function (d) { if (d < de || d > ate || !g.dias[d]) return; const tira = n2(Math.min(antC.porDia[d], g.dias[d].caiu)); if (!(tira > 0)) return;
+        g.dias[d].caiu = n2(g.dias[d].caiu - tira); g.dias[d].antCaiu = tira; g.antCaiu = n2(g.antCaiu + tira); }); }
     const saida = [];
     ordem.forEach(function (id) {
       const g = grupos[id];
       g.fimExtrato = g.fimExtrato || (g.relatorio ? '' : fimBanco[g.banco]) || '';
       const dias = Object.keys(g.dias).sort().map(function (k) { return g.dias[k]; }).filter(function (d) { return d.esperado || d.caiu; });
-      let acum = 0, totE = 0, totC = 0;
+      let acum = 0, totE = 0, totC = 0, antE = 0, antK = 0;
       const cont = { caiu: 0, diferenca: 0, pendente: 0, sem_previsao: 0, aguardando: 0, sem_extrato: 0 };
       dias.forEach(function (d) {
         d.dif = n2(d.caiu - d.esperado);
@@ -516,14 +533,14 @@
         else if (!d.esperado) d.sit = 'sem_previsao';
         else d.sit = Math.abs(d.dif) <= tol ? 'caiu' : 'diferenca';
         cont[d.sit]++;
-        if (d.sit !== 'aguardando' && d.sit !== 'sem_extrato') { totE = n2(totE + d.esperado); totC = n2(totC + d.caiu); acum = n2(acum + d.dif); }
+        if (d.sit !== 'aguardando' && d.sit !== 'sem_extrato') { totE = n2(totE + d.esperado); totC = n2(totC + d.caiu); acum = n2(acum + d.dif); antE = n2(antE + (d.antEsp || 0)); antK = n2(antK + (d.antCaiu || 0)); }
         d.acumulado = acum;
       });
       if (!dias.length) return;
       const difTot = n2(totC - totE), tolTot = Math.max(5, Math.abs(totE) * g.tolPct / 100);
       const sitTot = !g.fimExtrato ? 'sem_extrato' : (!totE && !totC) ? 'aguardando' : Math.abs(difTot) <= tolTot ? 'caiu' : 'diferenca';
       saida.push({ id: g.id, nome: g.nome, banco: g.banco, estimado: g.estimado, acumulado: g.acumulado, nota: g.nota, fimExtrato: g.fimExtrato,
-        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias, relatorio: !!g.relatorio, comps: g.comps || null, naEntrega: g.naEntrega || 0 });
+        esperado: totE, caiu: totC, dif: difTot, sit: sitTot, cont: cont, dias: dias, relatorio: !!g.relatorio, comps: g.comps || null, naEntrega: g.naEntrega || 0, antEsp: antE, antCaiu: antK });
     });
     // entradas que não são venda nem entre empresas (para alguém olhar), juntas pelo texto sem números
     const outros = {}, internas = {}, saidas = {};

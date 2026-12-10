@@ -17,7 +17,7 @@
 <script src="dina-painel.js?v=2"></script>
 <script>try{ if(window.top!==window.self) document.documentElement.classList.add('an-embed'); }catch(e){}</script>
 <script src="dina-tema.js?v=1"></script>
-<script src="conciliacao-extrato.js?v=18"></script>
+<script src="conciliacao-extrato.js?v=19"></script>
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -475,7 +475,7 @@ function extConferenciaHtml(){
   if(!c.grupos.length) h+='<p class="muted" style="margin-top:8px">Nada para conferir nesse período.</p>';
   c.grupos.forEach(g=>{
     h+='<details class="grp"><summary><div><div class="gn">'+esc(g.nome)+(g.estimado?'<span class="tag am">estimado</span>':'')+(g.relatorio?'<span class="tag az">relatório do iFood</span>':'')+'</div><div class="gv">'+esc(g.banco)+' · tinha que cair '+rs(g.esperado)+' · caiu '+rs(g.caiu)+(g.fimExtrato?'':' · sem extrato')+(g.naEntrega?' · pago na entrega, direto na loja: '+rs(g.naEntrega):'')+'</div></div>'
-      +'<div class="gd">'+extDif(g.dif)+'<br>'+extTag(g.sit)+'</div></summary><div class="corpo">'+(g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')
+      +'<div class="gd">'+extDif(g.dif)+'<br>'+extTag(g.sit)+'</div></summary><div class="corpo">'+(g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')+extAntNota(g)
       +'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n'+(g.acumulado?' w':'')+'">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
       +g.dias.map(d=>'<tr class="s-'+d.sit+'"><td>'+d.dia.slice(8)+'/'+d.dia.slice(5,7)+'<br>'+extTag(d.sit)+'</td><td class="n">'+nb(d.esperado)+'</td><td class="n">'+nb(d.caiu)+'</td><td class="n'+(g.acumulado?' w':'')+'">'+nbDif(d.dif)+'</td>'+(g.acumulado?'<td class="n">'+nbDif(d.acumulado)+'</td>':'')+'</tr>').join('')
       +'</table></div>'+(g.comps?extCompsHtml(g.comps,g.naEntrega):'')+'</div></details>';
@@ -522,6 +522,9 @@ document.getElementById('abas').addEventListener('click',ev=>{ const b=ev.target
 let LOJAS_MUDOU=false;
 document.addEventListener('click',ev=>{ const bx=document.getElementById('lojasBox'); if(bx&&bx.open&&!bx.contains(ev.target)) bx.open=false; });
 document.getElementById('lojasBox').addEventListener('toggle',ev=>{ if(!ev.target.open&&LOJAS_MUDOU){ LOJAS_MUDOU=false; carregar(); } });
+// 10/12: antecipação da Cielo na conferência do período (Sicredi): o que já foi antecipado não é esperado de novo
+function extAntNota(g){ if(!g||!(g.antEsp||g.antCaiu)) return '';
+  return '<div class="aviso" style="border-color:var(--green)">Antecipação da Cielo, pelos relatórios de negociação: '+[g.antEsp?'<b>'+rs(g.antEsp)+'</b> de crédito que venceria no período já tinha sido antecipado (saiu do "tinha que cair")':'',g.antCaiu?'<b>'+rs(g.antCaiu)+'</b> que entrou no período é dinheiro de antecipação, de crédito de outros dias (saiu do "caiu")':''].filter(Boolean).join('; ')+'.</div>'; }
 function confAtual(){ return EXT.some(a=>a.ok&&!a.tipo)&&AG?CNCX.conferir(AG,EXT,INFO.extrato):null; }
 function hTxt(s){ let h=0; s=String(s); for(let i=0;i<s.length;i++) h=(Math.imul(31,h)+s.charCodeAt(i))|0; return 'h'+(h>>>0).toString(36); }
 const MOTIVOS=['Antecipação da Cielo (desconto)','Depósito em lote (vários dias juntos)','Data diferente (cai em outro dia)','Tarifa do banco','Entre empresas do grupo','Lançamento errado no caixa','Ainda vai cair','Outro'];
@@ -644,7 +647,7 @@ async function expSalvar(id){
   catch(e){ if(msg) msg.textContent='Sem conexão. Tente de novo.'; } }
 async function expDesfazer(id){ try{ const j=await jsonp({action:'cncExplicar',chave:CHAVE,id:id,mes:expMes(),desfazer:'1'},30000); if(j&&j.ok){ INFO.explicacoes=j.explicacoes; telaNova(); } }catch(e){} }
 function grupoDiasHtml(g){
-  return (g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')+'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
+  return (g.nota?'<div class="aviso">'+esc(g.nota)+'</div>':'')+extAntNota(g)+'<div class="tab-wrap"><table class="tab td"><tr><th>Dia</th><th class="n">Tinha que cair</th><th class="n">Caiu</th><th class="n">Diferença</th>'+(g.acumulado?'<th class="n">Acumulado</th>':'')+'</tr>'
     +g.dias.map(d=>'<tr class="s-'+d.sit+'"><td>'+d.dia.slice(8)+'/'+d.dia.slice(5,7)+' '+extTag(d.sit)+'</td><td class="n">'+nb(d.esperado)+'</td><td class="n">'+nb(d.caiu)+'</td><td class="n">'+nbDif(d.dif)+'</td>'+(g.acumulado?'<td class="n">'+nbDif(d.acumulado)+'</td>':'')+'</tr>').join('')+'</table></div>'
     +(g.comps?extCompsHtml(g.comps,g.naEntrega):''); }
 function grupoDetalhesHtml(g){
