@@ -4024,6 +4024,7 @@ function verificarBotaoRegistrar(){
   if(!filled('fat')) faltando.push('💰 Faturamento');
   if(ALPC_ATIVO&&!_bebFalta&&!ALPC) faltando.push('🔌 Conferir com o Alpha'); // o Alpha é o último dos números
   if(HF_ATIVO && HF && HF.precisaPrazo) faltando.push('📅 Prazo dos fornecedores de hortifrúti');
+  if(HF_CARREGANDO && !HF_ATIVO) faltando.push(HF_FALHAS?'🥬 Hortifrúti (o servidor não respondeu, tentando de novo…)':'🥬 Hortifrúti (carregando…)');
   if(HF_ATIVO && !HF_SALVO) faltando.push('🥬 Lista de compras (hortifrúti)');
   if(HF_ATIVO && HF && HF.compra && !HF.compra.feita && !hfcTemNota() && !HF.compra.pendente && !HF.compra.semCompra && !HFC_DIA_PEND) faltando.push('🧾 Foto da compra de hortifrúti');
   if(HF_ATIVO && HF && HF.compraAtrasada) faltando.push('🧾 Compra de hortifrúti de '+HF.compraAtrasada.diaBr+' (pendente)');
@@ -4252,6 +4253,8 @@ const ALPC_BEB_BALCAO=[['sobremesas','bebSobremesas','Sobremesas'],['refri2l','b
 function bebLista(){ return temFliperBuffet(unidadeAtual)?ALPC_BEB:ALPC_BEB_BALCAO; }
 // ── Lista de compras de hortifrúti (10/11/2026) ──
 let HF_ATIVO=false, HF=null, HF_SALVO=false, HFORA_FOTO=null;
+// 10/12/2026 (Fazenda enviou sem o hortifrúti): enquanto o hfEstado não responde, o hortifrúti fica na lista do que falta; não respondeu = tenta de novo a cada 1 min (libera depois de 3 falhas, como a equipe)
+let HF_CARREGANDO=false, HF_FALHAS=0, _hfRetry=null;
 // ── Chamados e pós-venda do call center (14/11/2026, servidor 2026-11-14-d, recurso posVenda) ──
 // Chamado aberto = tela pvChOverlay com "👀 Vi, estou resolvendo" (POST pvVisto) e depois a resposta (pvChamadoResponder).
 // Reclamação do pós-venda = card cardPV; o placar não envia sem responder (o que fez + o que ofereceu, POST pvResponder).
@@ -4378,8 +4381,11 @@ async function hfPreparar(){
   const c=document.getElementById('cardHF'); if(c) c.style.display='none';
   document.getElementById('hfOverlay').style.display='none';
   try{ const rc=await chkRecursos(); if(!rc.includes('hortifruti')) return; }catch(e){ return; }
-  let r; try{ r=await chkJsonp({action:'hfEstado',unidade:unidadeAtual,marcar:MODO_TESTE?0:1},15000); }catch(e){ return; }
-  if(!r||!r.ok||!r.participa) return;
+  HF_CARREGANDO=true; clearTimeout(_hfRetry); try{ verificarBotaoRegistrar(); }catch(e){}
+  let r; try{ r=await chkJsonp({action:'hfEstado',unidade:unidadeAtual,marcar:MODO_TESTE?0:1},15000); }catch(e){ r=null; }
+  if(!r||!r.ok){ HF_FALHAS++; try{ logProva('HF_NAO_CARREGOU','tentativa '+HF_FALHAS); }catch(e){} if(HF_FALHAS<3) _hfRetry=setTimeout(hfPreparar,60000); else HF_CARREGANDO=false; try{ verificarBotaoRegistrar(); }catch(e){} return; }
+  HF_CARREGANDO=false; HF_FALHAS=0;
+  if(!r.participa){ try{ verificarBotaoRegistrar(); }catch(e){} return; }
   HF=r; HF_ATIVO=true; HF_SALVO=!!r.listaHoje;
   c.style.display='block';
   document.getElementById('hforaBtn').style.display=r.precisaFornec===false?'none':'block';
@@ -4653,7 +4659,7 @@ function hfRenderCompra(){
   const poe=h=>{ if(_antes) _antes.insertAdjacentHTML('beforebegin',h); else box.insertAdjacentHTML('beforeend',h); };
   // 24/11/2026 (Campo Largo 23/11 parou só com a foto da compra): "🚫 Não teve compra hoje" libera o envio e avisa o Sidinei
   if(rc.includes('hfSemCompra')&&!HFC_DIA_PEND) poe('<div style="margin-top:10px"><a href="#" onclick="document.getElementById(\'hfSemForm\').style.display=\'block\';return false" style="color:var(--muted);font-size:.85rem;font-weight:700">🚫 Não teve compra hoje</a><div id="hfSemForm" style="display:none;margin-top:6px"><select id="hfSemTipo" class="hf-txt" style="min-height:0"><option value="">Por que não teve compra?</option><option value="fornecedor">O fornecedor não entregou</option><option value="nao_precisou">Não precisou comprar</option><option value="outro">Outro motivo</option></select><textarea class="hf-txt" id="hfSemMotivo" maxlength="300" placeholder="Explique (obrigatório em Outro motivo)" style="min-height:48px;margin-top:6px"></textarea><button type="button" class="hf-mg" onclick="hfSemCompra()">Confirmar — avisar o Sidinei</button><div id="hfSemMsg" class="alp-info"></div></div></div>');
-  if(HFC_MANUAL){ box.insertAdjacentHTML('afterbegin','<div class="hf-aviso" style="border-color:var(--gold);margin-bottom:6px">✍️ <b>Registrando digitando</b>: diga o que chegou e a quantidade de cada item e o <b>total da nota</b>. Preço por item só se tiver; foto só se conseguir. O Sidinei confere. <a href="#" onclick="HFC_MANUAL=false;hfcRerender();return false" style="color:var(--gold)">voltar para a foto</a></div>'); return; }
+  if(HFC_MANUAL){ box.insertAdjacentHTML('afterbegin','<div class="hf-aviso" style="border-color:var(--gold);margin-bottom:6px">✍️ <b>Registrando digitando</b>: diga o que chegou e a quantidade de cada item e o <b>total da nota</b>. Preço por item só se tiver; foto só se conseguir. O Sidinei confere.</div>'); return; } // 10/12/2026: sem "voltar para a foto" (Fazenda ficou indo e voltando e não salvou)
   // 19/11/2026 (pedido do Robson): a foto ou a leitura da nota não funcionou → digita na hora (nada fica para o dia seguinte)
   if(rc.includes('hfManual')) poe('<div style="margin-top:10px"><a href="#" onclick="hfcManual();return false" style="color:var(--gold);font-size:.85rem;font-weight:700">✍️ A foto ou a leitura da nota não funcionou? Registrar digitando</a></div>');
 }
@@ -5327,6 +5333,14 @@ async function eqSalvarEquipe(){
 }
 
 let _eqFalhasEnvio=0;
+// 10/12/2026 (Fazenda 09/12: o hortifrúti carregou durante o envio e o placar foi mesmo assim): confere o que falta logo antes de enviar
+function envioBarradoFalta(quando){
+  try{ verificarBotaoRegistrar(); }catch(e){ return false; }
+  const btn=document.getElementById('saveBtn'); if(!btn||!btn.disabled) return false;
+  const l=document.getElementById('pendenciasList'); const txt=l?l.innerText.replace(/\(toque[^)]*\)/,'').replace(/\s+/g,' ').trim():'';
+  try{ logProva('ENVIO_BARRADO_FALTA',quando+' · '+txt.slice(0,200)); }catch(e){}
+  alert('⚠️ Ainda falta preencher antes de enviar:\n\n'+(txt.replace('⚠️ Ainda falta preencher','').trim()||'veja a lista em vermelho')+'\n\nToque no item da lista para ir até ele.');
+  if(l) l.scrollIntoView({behavior:'smooth',block:'center'}); return true; }
 async function registrar(){
   if(!(await conferirLocal(true,true))) return;
   // equipe do dia ainda não carregou: busca agora; se houver equipe para informar, pede antes de enviar (07/11/2026)
@@ -5371,8 +5385,10 @@ async function registrar(){
     const confirmou=confirm(`⚠️ ATENÇÃO!\n\nVocê tem certeza que foi isso mesmo que você vendeu?\n\nO valor R$ ${fatAtual.toLocaleString('pt-BR',{minimumFractionDigits:2})} está muito fora da meta. Reveja o valor, pois isso pode impactar no teu resultado e você pode ser punido por isso.\n\nTem certeza que quer enviar assim mesmo?`);
     if(!confirmou){logProva('ENVIO_CANCELADO_PELO_GERENTE','faturamento fora da faixa');return;}
   }
+  if(envioBarradoFalta('antes da selfie')) return;
   // selfie obrigatória no envio final (câmera da frente, só dentro do placar)
   if(!(await selfieEnvio())){ logProva('ENVIO_SEM_SELFIE','cancelou a selfie'); return; }
+  if(envioBarradoFalta('depois da selfie')) return;
   try{ clearTimeout(_gglT); gglConferir(); }catch(e){} // registra a conferência do Google com o número enviado
   const btn=document.getElementById('saveBtn');
   btn.disabled=true;btn.textContent='Enviando...';
