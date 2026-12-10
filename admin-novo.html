@@ -680,7 +680,7 @@ function decChave(x){ return (x.ac||[]).map(a=>a[2]).join('|'); }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('button'); S.ultCard=b?b.closest('[data-k]'):null; },true);
 async function acao(fn,okMsg){ const card=S.ultCard; S.ultCard=null; if(card) card.style.display='none';
   try{ await fn(); if(card){ decMarcar(card.dataset.k); try{ desenharInicio(); }catch(e){} } toast(okMsg); frescoDepois=true; carregarHoje(); }
-  catch(e){ if(card) card.style.display=''; toast('Não salvou: '+e.message,true); } }
+  catch(e){ if(card) card.style.display=''; toast('Não salvou: '+e.message,true); alert('⚠️ Não salvou: '+e.message+'\n\nO pedido continua na tela. Tente de novo; se repetir, mande um print desta mensagem.'); } }
 function liberarPlacar(u){ if(!confirm('Liberar o placar da loja '+u+'?')) return; acao(()=>post({action:'authLiberarChecklist',unidade:u}),'Placar de '+u+' liberado.'); }
 function desbloquear(u,tipo){ if(!confirm('Liberar '+u+'?')) return; acao(async()=>{ const d=await jsonp({action:tipo==='falta'?'desbloquearFalta':'desbloquear',unidade:u},20000); if(!d||d.status!=='ok') throw new Error((d&&d.mensagem)||'Erro'); },'Liberado: '+u+'.'); }
 function aparelho(linha,decisao){ const t={autorizar:'Autorizar este celular? Se a senha já tinha outro celular, o antigo para de funcionar.',adicionar:'Autorizar mantendo o celular que já estava autorizado?',recusar:'Recusar este celular?'}[decisao]; if(!confirm(t)) return;
@@ -813,5 +813,6 @@ async function carregarSistema(){
   setTimeout(()=>{ const i=document.getElementById('lgSenha'); if(i&&document.getElementById('login').style.display!=='none') i.focus(); },60);
 })();
 </script>
+<script src="atualizador.js?v=2"></script><!-- 10/12/2026: aba do Admin aberta há dias ficava com a versão antiga -->
 </body>
 </html>
