@@ -614,14 +614,16 @@ function fichaHoje(u,l,L){
   const pend=itensCaixa(S.hoje).filter(x=>x.lj===u);
   return '<div class="grade"><div>'+cartao('Hoje',L.map(x=>lh(x.r,escH(x.v),x.n)).join(''))
     +(pend.length?cartao('Esperando alguém',pend.map(x=>lh(x.q==='Você'?'Você':x.q,(decChave(x)?'<span data-k="'+escH(decChave(x))+'" style="display:contents">':'<span>')+escH(x.t)+'<div class="ds" style="color:var(--mu);font-size:12.5px">'+escH(x.html?String(x.d).replace(/<[^>]+>/g,''):x.d)+'</div>'+(x.ac&&x.ac.length?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+x.ac.map(a=>'<button class="btn sm '+a[1]+'" onclick="'+escH(a[2])+'">'+escH(a[0])+'</button>').join('')+'</div>':'')+'</span>',x.n)).join('')):'')+'</div>'
-    +'<div>'+cartao('Linha do tempo de hoje','<div id="gTl" style="color:var(--mu);font-size:13px">'+(S._tl&&S._tl.u===u?S._tl.h:'Buscando…')+'</div>')+'</div></div>'; }
+    +'<div>'+cartao('Linha do tempo','<div id="gTl" style="color:var(--mu);font-size:13px">'+(S._tl&&S._tl.u===u&&S._tl.dia===tlDia()?S._tl.h:'Buscando…')+'</div>','<input type="date" id="gTlDia" value="'+tlDia()+'" max="'+tlHojeIso()+'" onchange="S.tlDia=this.value;S._tl=null;fichaLinhaTempo(S.lojaAberta)" title="Escolher o dia" style="background:var(--surf,#1b2130);color:inherit;border:1px solid var(--bd,#2a3142);border-radius:8px;padding:5px 8px;font:inherit;font-size:13px">')+'</div></div>'; }
+// 10/12/2026 (Robson): a linha do tempo da ficha aceita outro dia (antes só o de hoje; o dia vira às 4h)
+function tlHojeIso(){ const a=new Date(); if(a.getHours()<4) a.setDate(a.getDate()-1); return a.getFullYear()+'-'+String(a.getMonth()+1).padStart(2,'0')+'-'+String(a.getDate()).padStart(2,'0'); }
+function tlDia(){ return S.tlDia||tlHojeIso(); }
 async function fichaLinhaTempo(u){
-  if(S._tl&&S._tl.u===u&&Date.now()-S._tl.ms<120000) return;
-  const a=new Date(); if(a.getHours()<4) a.setDate(a.getDate()-1);
-  const dia=String(a.getDate()).padStart(2,'0')+'/'+String(a.getMonth()+1).padStart(2,'0')+'/'+a.getFullYear();
+  const iso=tlDia(); if(S._tl&&S._tl.u===u&&S._tl.dia===iso&&Date.now()-S._tl.ms<120000) return;
+  const p=iso.split('-'), dia=p[2]+'/'+p[1]+'/'+p[0]; const el0=document.getElementById('gTl'); if(el0&&!(S._tl&&S._tl.dia===iso)) el0.textContent='Buscando…';
   try{ const t=await jsonp({action:'auditoriaLoja',unidade:u,dia},45000);
-    const th=t&&t.ok&&t.eventos&&t.eventos.length?t.eventos.map(e=>'<div class="tl '+(e.nivel==='err'?'err':'')+'"><span class="h">'+escH(e.hora||'—')+'</span><span class="x">'+escH(e.txt)+'</span></div>').join(''):'Nada registrado ainda hoje.';
-    S._tl={u,h:th,ms:Date.now()}; const el=document.getElementById('gTl'); if(el&&S.lojaAberta===u) el.innerHTML=th;
+    const th=t&&t.ok&&t.eventos&&t.eventos.length?t.eventos.map(e=>'<div class="tl '+(e.nivel==='err'?'err':'')+'"><span class="h">'+escH(e.hora||'—')+'</span><span class="x">'+escH(e.txt)+'</span></div>').join(''):(iso===tlHojeIso()?'Nada registrado ainda hoje.':'Nada registrado neste dia.');
+    if(tlDia()!==iso) return; S._tl={u,h:th,ms:Date.now(),dia:iso}; const el=document.getElementById('gTl'); if(el&&S.lojaAberta===u) el.innerHTML=th;
   }catch(e){ const el=document.getElementById('gTl'); if(el) el.textContent='Não consegui buscar: '+e.message; } }
 function fichaNumeros(){ return ''; }
 function fichaEquipe(u,l){
