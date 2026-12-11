@@ -625,6 +625,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
           <label class="chk-adm-check"><input type="checkbox" id="chkAdmInativos" onchange="renderChkAdm()"> Mostrar itens tirados</label>
           <button class="save-metas-btn" onclick="abrirChkItem(null)">+ Novo item</button>
         </div>
+        <div id="chkpAdmBox" style="display:none;margin-top:16px;border:1px solid var(--border);border-radius:12px;padding:14px"></div>
         <div id="chkAdmLista" style="margin-top:16px"><div style="color:var(--muted);font-size:0.85rem">Carregando...</div></div>
         <div id="chtAdmBox" style="display:none;margin-top:26px">
           <div class="section-title">⏱️ Tempo mínimo do checklist por loja</div>
@@ -2337,7 +2338,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     try{
       const r=await chkAdmJsonp({action:'chkAdminListar'});
       if(!r||r.ok!==true) throw new Error((r&&r.erro)||'O Apps Script publicado ainda não tem a edição do checklist');
-      chkAdmItens=r.itens||[]; CHK_FOTO_TIPOS=r.fotoTipos||null; chkAdmCarregado=true;
+      chkAdmItens=r.itens||[]; CHK_FOTO_TIPOS=r.fotoTipos||null; chkAdmCarregado=true; CHKP_ADM.partes=r.partes||null; chkpAdmRender();
       if(r.isaacSeparado&&!CHK_ISAAC_SEP){ CHK_ISAAC_SEP=true; const v=sel.value; sel.innerHTML='<option value="">Todas as lojas</option>'+chkLojasUI().map(([v,n])=>`<option value="${v}">${n}</option>`).join(''); sel.value=v==='isaac'?'':v; }
       renderChkAdm();
     }catch(e){
@@ -2355,7 +2356,7 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
       if(it.secao!==sec){ sec=it.secao; h+='<div class="chk-adm-secao">'+chkEsc(sec)+'</div>'; }
       const tipoTag=it.tipo==='abertura'?'<span class="chk-adm-tag ab">Abertura</span>':it.tipo==='fechamento'?'<span class="chk-adm-tag fe">Fechamento</span>':'<span class="chk-adm-tag">Abertura e fechamento</span>';
       const fora=it.lojasExcluidas.map(chkNomeLoja);
-      h+=`<div class="chk-adm-item${it.ativo?'':' off'}"><div class="chk-adm-txt"><b>${chkEsc(it.item)}</b><div class="chk-adm-tags">${tipoTag}${it.foto&&CHK_FOTO_TIPOS&&CHK_FOTO_TIPOS[it.foto]?'<span class="chk-adm-tag ab">📷 Foto: '+chkEsc(CHK_FOTO_TIPOS[it.foto].nome)+'</span>':''}${it.ativo?'':'<span class="chk-adm-tag off">Tirado</span>'}${fora.length?'<span class="chk-adm-tag">Não aparece em: '+chkEsc(fora.join(', '))+'</span>':'<span class="chk-adm-tag">Todas as lojas</span>'}</div></div>
+      h+=`<div class="chk-adm-item${it.ativo?'':' off'}"><div class="chk-adm-txt"><b>${chkEsc(it.item)}</b><div class="chk-adm-tags">${tipoTag}${chkpAdmTag(it)}${it.foto&&CHK_FOTO_TIPOS&&CHK_FOTO_TIPOS[it.foto]?'<span class="chk-adm-tag ab">📷 Foto: '+chkEsc(CHK_FOTO_TIPOS[it.foto].nome)+'</span>':''}${it.ativo?'':'<span class="chk-adm-tag off">Tirado</span>'}${fora.length?'<span class="chk-adm-tag">Não aparece em: '+chkEsc(fora.join(', '))+'</span>':'<span class="chk-adm-tag">Todas as lojas</span>'}</div></div>
         <div class="chk-adm-acoes"><button title="Subir" onclick="moverChkItem('${it.id}',-1)">↑</button><button title="Descer" onclick="moverChkItem('${it.id}',1)">↓</button><button onclick="abrirChkItem('${it.id}')">Editar</button>${it.ativo?`<button class="tirar" onclick="ativoChkItem('${it.id}',false)">Tirar</button>`:`<button class="voltar" onclick="ativoChkItem('${it.id}',true)">Voltar</button>`}</div></div>`;
     });
     if(!lista.length) h+='<div style="color:var(--muted);font-size:0.85rem;margin-top:12px">Nenhum item com esse filtro.</div>';
@@ -2380,6 +2381,11 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     if(!fb){ fb=document.createElement('div'); fb.id='chkItemFotoBox'; fb.style.marginTop='12px'; const tx=document.getElementById('chkItemTexto'); tx.parentNode.insertBefore(fb,tx.nextSibling); }
     fb.style.display=CHK_FOTO_TIPOS?'block':'none';
     if(CHK_FOTO_TIPOS) fb.innerHTML='<label style="font-size:0.8rem;color:var(--muted);display:block;margin-bottom:4px">📷 Foto obrigatória (o gerente só marca o item depois de bater a foto; a IA confere)</label><select id="chkItemFoto" style="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border)"><option value="">Sem foto obrigatória</option>'+Object.entries(CHK_FOTO_TIPOS).map(([k,v])=>`<option value="${k}" ${it&&it.foto===k?'selected':''}>📷 ${chkEsc(v.nome)} — mostrar ${chkEsc(v.mostrar)}</option>`).join('')+'</select>';
+    // checklist em partes (10/12/2026): em qual parte da abertura o item fica
+    let mb=document.getElementById('chkItemMomBox');
+    if(!mb){ mb=document.createElement('div'); mb.id='chkItemMomBox'; mb.style.marginTop='12px'; fb.parentNode.insertBefore(mb,fb.nextSibling); }
+    mb.style.display=CHKP_ADM.partes?'block':'none';
+    if(CHKP_ADM.partes){ const m=it?it.momento||'':''; mb.innerHTML='<label style="font-size:0.8rem;color:var(--muted);display:block;margin-bottom:4px">⏱ Parte da abertura (vale com o checklist em partes ligado)</label><select id="chkItemMomento" style="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border)">'+CHKP_MOMENTOS.map(([v,n])=>`<option value="${v}" ${m===v?'selected':''}>${n}</option>`).join('')+'</select>'+(it&&it.soPartes?'<div style="font-size:0.75rem;color:var(--muted);margin-top:4px">Item novo das partes: só aparece com o checklist em partes ligado.</div>':''); }
     document.getElementById('chkItemErro').textContent='';
     document.getElementById('modalChkItem').style.display='flex';
   }
@@ -2405,13 +2411,53 @@ try{ if(!/[?&](embed|antigo)=1/.test(location.search)) location.replace('admin-n
     try{
       const atual=chkAdmEdit.id?chkAdmItens.find(x=>x.id===chkAdmEdit.id):null;
       const fsel=document.getElementById('chkItemFoto');
-      await chkAdmPost(Object.assign({action:'chkAdminSalvar',id:chkAdmEdit.id||'',secao,item,tipo:chkAdmEdit.tipo,lojasExcluidas,ativo:atual?atual.ativo:true},CHK_FOTO_TIPOS&&fsel?{foto:fsel.value}:{}));
+      const msel=document.getElementById('chkItemMomento');
+      await chkAdmPost(Object.assign({action:'chkAdminSalvar',id:chkAdmEdit.id||'',secao,item,tipo:chkAdmEdit.tipo,lojasExcluidas,ativo:atual?atual.ativo:true},CHK_FOTO_TIPOS&&fsel?{foto:fsel.value}:{},CHKP_ADM.partes&&msel?{momento:msel.value}:{}));
       fecharModal('modalChkItem'); showToast('Item salvo no checklist','ok');
       registrarLog('Checklist: item '+(chkAdmEdit.id?'editado':'incluído')+' — '+item,'ok');
       await carregarChkAdm();
     }catch(e){ err.textContent='Não salvou: '+e.message; }
     btn.disabled=false; btn.textContent='Salvar item';
   }
+
+  // ── Checklist de abertura em partes (10/12/2026, servidor 2026-12-11-c, recurso chkPartes) ──
+  // 1) Ver o que muda nos itens (simular) → 2) Preparar os itens → 3) testar no placar-teste → 4) Ligar (depois da publicação do placar).
+  const CHKP_MOMENTOS=[['','Automático (cai na primeira parte)'],['chegada','Chegada'],['porta','Antes de abrir a porta'],['buffet','Antes do buffet'],['linha','Conferência de linha'],['fechamento','Vai para o fechamento'],['fora','Sai do checklist']];
+  const CHKP_ADM={partes:null,plano:null};
+  function chkpAdmTag(it){ if(!CHKP_ADM.partes||!it.momento) return ''; const n=(CHKP_MOMENTOS.find(x=>x[0]===it.momento)||[0,it.momento])[1]; return '<span class="chk-adm-tag ab">⏱ '+chkEsc(n)+'</span>'+(it.soPartes?'<span class="chk-adm-tag">Só com as partes</span>':''); }
+  function chkpAdmRender(){
+    const box=document.getElementById('chkpAdmBox'); if(!box) return;
+    if(!CHKP_ADM.partes){ box.style.display='none'; return; }
+    const lig=CHKP_ADM.partes.ligada, pl=CHKP_ADM.plano, b='class="save-metas-btn" style="margin:6px 8px 0 0"';
+    let h='<div class="section-title" style="margin:0">🌅 Checklist de abertura em partes</div><div style="font-size:0.85rem;margin:8px 0;line-height:1.6">'+
+      (lig?'<b style="color:var(--green)">LIGADO</b>: os gerentes fazem a abertura em partes (Chegada, Antes de abrir a porta, Antes do buffet e Conferência de linha; Isaac Noite com a Passagem de turno).':'<b>Desligado</b>: os gerentes veem o checklist de abertura de sempre.')+'</div>'+
+      '<div style="font-size:0.8rem;color:var(--muted);line-height:1.6">Ordem: 1) ver o que muda nos itens; 2) preparar os itens (com o checklist desligado, nada muda para o gerente); 3) testar no placar-teste; 4) ligar depois que o placar novo for publicado.</div>'+
+      `<button ${b} onclick="chkpAdmSimular()">1. Ver o que muda nos itens</button>`;
+    if(pl){ const r=pl.resumo, P=pl.plano, lis=a=>a.length?'<ul style="margin:4px 0 8px 18px;font-size:0.8rem">'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<div style="font-size:0.8rem;color:var(--muted);margin:2px 0 8px">nenhum</div>', nome=m=>(CHKP_MOMENTOS.find(x=>x[0]===m)||[0,m])[1];
+      h+='<div style="margin-top:10px;font-size:0.85rem;line-height:1.5">'+(pl.simulado?'<b>Simulação (nada foi gravado):</b>':'<b>✓ Itens preparados:</b>')+'<br>'+
+        r.mover+' itens recebem a parte · '+r.fora+' sai do checklist · '+r.fechamento+' vão para o fechamento · '+r.dividir+' dividido em dois · '+r.novos+' itens novos · '+r.semRegra+' sem regra'+(r.jaFeito?' · '+r.jaFeito+' já tinham parte':'')+'</div>'+
+        '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:0.85rem">Ver item por item</summary>'+
+        ['chegada','porta','buffet'].map(m=>'<div style="font-weight:700;font-size:0.8rem;margin-top:8px">'+nome(m)+'</div>'+lis(P.mover.filter(x=>x.momento===m).map(x=>chkEsc(x.item)))).join('')+
+        '<div style="font-weight:700;font-size:0.8rem">Sai do checklist</div>'+lis(P.fora.map(x=>chkEsc(x.item)))+
+        '<div style="font-weight:700;font-size:0.8rem">Vai para o fechamento</div>'+lis(P.fechamento.map(x=>chkEsc(x.item)))+
+        (P.dividir?'<div style="font-weight:700;font-size:0.8rem">Dividido em dois</div>'+lis(['“'+chkEsc(P.dividir.item)+'” → '+P.dividir.novos.map(n=>'“'+chkEsc(n.item)+'” ('+nome(n.momento.replace('+',''))+')').join(' e ')]):'')+
+        (P.som?'<div style="font-weight:700;font-size:0.8rem">Som da Isaac Manhã</div>'+lis(['A Isaac Manhã deixa de ver “'+chkEsc(P.som.item)+'” e passa a ver “'+chkEsc(P.som.novo)+'”']):'')+
+        '<div style="font-weight:700;font-size:0.8rem">Itens novos</div>'+lis(P.novos.map(n=>chkEsc(n.item)+' ('+nome(n.momento.replace('+','').split(':')[0])+')'+(n.ja?' — já existe':'')))+
+        '<div style="font-weight:700;font-size:0.8rem;color:var(--danger)">Sem regra: ficam na primeira parte (mude em Editar se quiser)</div>'+lis(P.semRegra.map(x=>chkEsc(x.item)))+'</details>';
+      if(pl.simulado) h+=`<button ${b} onclick="chkpAdmPreparar()">2. Preparar os itens</button>`;
+    }
+    h+=`<button class="save-metas-btn" style="margin:6px 8px 0 0${lig?';background:var(--surface);color:var(--text);border:1px solid var(--border)':''}" onclick="chkpAdmLigar(${!lig})">${lig?'Desligar (volta o checklist de antes)':'4. Ligar o checklist em partes'}</button>`;
+    box.innerHTML=h; box.style.display='block';
+  }
+  async function chkpAdmSimular(){ try{ CHKP_ADM.plano=await chkAdmPost({action:'chkPartesMigrar',simular:true}); chkpAdmRender(); }catch(e){ showToast('Não consegui simular: '+e.message,'erro'); } }
+  async function chkpAdmPreparar(){
+    if(!confirm('Preparar os itens do checklist para as partes?\n\nCom o checklist em partes DESLIGADO, nada muda para os gerentes. Os itens novos só aparecem quando você ligar.')) return;
+    try{ CHKP_ADM.plano=await chkAdmPost({action:'chkPartesMigrar',simular:false}); showToast('Itens preparados. Teste no placar-teste antes de ligar.','ok'); registrarLog('Checklist em partes: itens preparados','ok'); await carregarChkAdm(); }
+    catch(e){ showToast('Não preparou: '+e.message,'erro'); } }
+  async function chkpAdmLigar(ligar){
+    if(!confirm(ligar?'LIGAR o checklist de abertura em partes para TODAS as lojas?\n\nA partir de agora cada parte tem o seu horário e perder o horário de uma parte conta atraso. Ligue só depois que o placar novo estiver publicado.':'Desligar o checklist em partes?\n\nOs gerentes voltam a ver o checklist de abertura de sempre.')) return;
+    try{ const r=await chkAdmPost({action:'chkPartesLigar',ligar}); CHKP_ADM.partes.ligada=r.ligada; showToast(r.ligada?'Checklist em partes LIGADO':'Checklist em partes desligado','ok'); registrarLog('Checklist em partes '+(r.ligada?'ligado':'desligado'),'ok'); await carregarChkAdm(); }
+    catch(e){ showToast('Não mudou: '+e.message,'erro'); } }
 
   async function ativoChkItem(id,ativo){
     const it=chkAdmItens.find(x=>x.id===id);
