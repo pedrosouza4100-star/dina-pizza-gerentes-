@@ -2788,10 +2788,11 @@ function chkJanelaAtual(){ return (CHK_SIT&&CHK_SIT.janela)||CHK_JANELAS_TELA[un
 function chkJanelaTxt(){ const j=chkJanelaAtual(); return j.ini.replace(':','h')+' às '+j.fim.replace(':','h'); }
 function renderAvisoHorario(){
   const el=document.getElementById('chkAvisoHorario'); if(!el) return;
+  if(CHKP.on){ const p0=CHKP.sit.partes[0]; el.innerHTML=`⏰ <b>O checklist de abertura agora é em partes, cada uma no seu horário.</b><br>A parte <b style="color:#FFD000">${escChk(p0.nome)}</b> (${chkpH(p0.ini)} às ${chkpH(p0.fim)}) libera o placar. As outras aparecem no cartão da abertura.<br><span style="color:#ff8a8a;font-weight:700">Perder o horário de uma parte conta atraso. Os atrasos do mês são acompanhados pela gestão.</span>`; return; }
   el.innerHTML=`⏰ <b>O checklist de abertura e o Start Dina devem ser feitos das <span style="color:#FFD000">${chkJanelaTxt()}</span>.</b><br><span style="color:#ff8a8a;font-weight:700">Os atrasos do mês são acompanhados pela gestão. Se continuarem, o seu placar será bloqueado e você terá que pedir autorização para o desbloqueio.</span><br><b>Respeite os horários do preenchimento do placar.</b>`;
 }
 function atualizarTextoAntesDoHorario(){
-  if(chkAberturaFeita||!CHK_SIT) return;
+  if(chkAberturaFeita||!CHK_SIT||CHKP.on) return;
   const st=document.getElementById('chkBloqueioStatus');
   if(chkPosicao()==='antes' && st) st.innerHTML='⏰ O checklist de abertura abre às <b style="color:#FFD000">'+CHK_SIT.janela.ini.replace(':','h')+'</b>. Horário do checklist: '+chkJanelaTxt()+'.';
 }
@@ -2853,7 +2854,8 @@ const _chkItensCache={};
 async function chkItensDoTurno(turno){
   const k=slugLoja(unidadeAtual)+'|'+unidadeAtual+'|'+turno;
   if(_chkItensCache[k]) return _chkItensCache[k];
-  const r=await chkJsonp({action:'getChecklistItens',loja:slugLoja(unidadeAtual),unidade:unidadeAtual,turno:turno}); // unidade: Isaac Manhã e Noite com itens separados (21/11/2026)
+  const pIt={action:'getChecklistItens',loja:slugLoja(unidadeAtual),unidade:unidadeAtual,turno:turno}; if(MODO_TESTE){ pIt.verPartes='1'; pIt.senhaAdmin=pvSenha(); } // modo teste: vê o checklist em partes antes de ligar (10/12/2026)
+  const r=await chkJsonp(pIt); // unidade: Isaac Manhã e Noite com itens separados (21/11/2026)
   if(!r||!r.ok) throw new Error('itens');
   return (_chkItensCache[k]=r.itens||[]);
 }
@@ -2876,7 +2878,8 @@ function _liberarAbertura(){
 function renderEtapasChecklist(info){
   const body=document.getElementById('chkStatusBody');
   if(body){
-    if(chkAberturaFeita){
+    if(CHKP.on){ body.innerHTML=chkpCardHtml(); } // checklist em partes
+    else if(chkAberturaFeita){
       const nok=info&&info.nokAb? ` <span class="chk-status-tag nok">⚠ ${info.nokAb} não conforme${info.nokAb>1?'s':''}</span>`:'';
       body.innerHTML=`<div class="chk-status-row"><span class="chk-status-label">🌅 Checklist de abertura</span><span class="chk-status-tag ok">✓ Feito</span>${nok}</div>`;
     } else {
@@ -2943,6 +2946,18 @@ async function carregarStatusChecklist(){
   let itAb=[], itFe=[];
   try{ itAb=await chkItensDoTurno('abertura'); }catch(e){ _exibirBloqueioAbertura('Não consegui conferir o checklist. Verifique a internet.'); renderEtapasChecklist(); return; }
   try{ itFe=await chkItensDoTurno('fechamento'); }catch(e){ itFe=null; }
+  // checklist em partes (10/12/2026): a 1ª parte libera o placar; o envio precisa de todas
+  if(await chkpCarregar()){
+    if(itAb.length) CHKP.sit.partes=CHKP.sit.partes.filter(p=>itAb.some(it=>it.momento===p.id));
+    if(!CHKP.sit.partes.length){ CHKP.on=false; } else {
+    chkpCalcFeitas(itAb, idsAb);
+    if(chkpPrimeiraFeita()) _liberarAbertura();
+    else _exibirBloqueioAbertura('Faça a parte "'+CHKP.sit.partes[0].nome+'" do checklist de abertura ('+chkpH(CHKP.sit.partes[0].ini)+' às '+chkpH(CHKP.sit.partes[0].fim)+') para liberar o placar.');
+    renderAvisoHorario();
+    if(itFe && (!itFe.length || itFe.every(it=>idsFe.has(String(it.id))||(it.novoHoje&&idsFe.size)))) chkFechamentoFeito = true;
+    renderEtapasChecklist({nokAb:r&&r.abertura?r.abertura.nok:0}); chkpTick();
+    return;
+  } }
   // abertura completa = todos os itens de abertura conferidos hoje (se a loja não tem itens, não bloqueia)
   // 21/11/2026: item que entrou hoje no Admin (novoHoje) não obriga quem já salvou o checklist hoje a refazer — vale a partir de amanhã
   const faltamAb=itAb.filter(it=>!idsAb.has(String(it.id).trim())&&!(it.novoHoje&&idsAb.size));
@@ -3053,15 +3068,20 @@ function chkPedirVerdade(turno, continuar){
 }
 
 // O turno é decidido pelo placar (nunca pela hora): sem abertura completa = abertura; depois = fechamento
-function abrirChecklistForm(turnoForce, horarioConferido){
+function abrirChecklistForm(turnoForce, horarioConferido, parteForce){
   let turno = turnoForce || (chkAberturaFeita ? 'fechamento' : 'abertura');
   if(turno==='fechamento' && !chkAberturaFeita) turno='abertura';
-  if(turno==='abertura' && !horarioConferido && !chkConferirHorarioAbertura(()=>abrirChecklistForm('abertura', true))) return;
-  if(!chkPedirVerdade(turno, ()=>abrirChecklistForm(turno, true))) return;
+  if(turno==='abertura' && CHKP.on){ // checklist em partes: abre a parte pedida ou a próxima, com o horário dela
+    const p=parteForce?chkpParte(parteForce):chkpProxima();
+    if(!p){ alert('✅ As partes do checklist de abertura de hoje já estão feitas.'); return; }
+    CHKP.parte=p.id;
+    if(!horarioConferido && !chkpConferirHorario(p, ()=>abrirChecklistForm('abertura', true, p.id))) return;
+  } else if(turno==='abertura' && !horarioConferido && !chkConferirHorarioAbertura(()=>abrirChecklistForm('abertura', true))) return;
+  if(!chkPedirVerdade(turno, ()=>abrirChecklistForm(turno, true, CHKP.parte))) return;
   chkSelecionarTurno(turno);
   document.getElementById('chkModal').style.display='flex';
   document.body.style.overflow='hidden';
-  if(typeof logProva==='function') logProva('CHECKLIST_ABERTO', turno);
+  if(typeof logProva==='function') logProva('CHECKLIST_ABERTO', turno+(chkpEhParte(turno)?' '+CHKP.parte:''));
   chtCarregar().then(on=>{ if(on){ chtIni(turno); chtRelogio(); atualizarBotaoSalvarChk(); } });
 }
 
@@ -3072,12 +3092,12 @@ function fecharChecklistForm(){
 }
 
 // Rascunho no aparelho: se a internet cair ou o app recarregar, as respostas não se perdem (as fotos sim)
-function chkChaveRasc(){ return chaveHoje('chk_rasc_'+chkTurnoAtual); }
+function chkChaveRasc(){ return chaveHoje('chk_rasc_'+chkTurnoAtual+chkpSufixo()); }
 function chkGuardarRascunho(){
-  try{ localStorage.setItem(chkChaveRasc(), JSON.stringify({r:chkRespostas,o:chkObs,s:chkResolvido})); }catch(e){}
+  try{ localStorage.setItem(chkChaveRasc(), JSON.stringify({r:chkRespostas,o:chkObs,s:chkResolvido,f:CHK_FRIO})); }catch(e){}
 }
 function chkLerRascunho(){
-  try{ const x=JSON.parse(localStorage.getItem(chkChaveRasc())||'null'); if(x){ chkRespostas=x.r||{}; chkObs=x.o||{}; chkResolvido=x.s||{}; } }catch(e){}
+  try{ const x=JSON.parse(localStorage.getItem(chkChaveRasc())||'null'); if(x){ chkRespostas=x.r||{}; chkObs=x.o||{}; chkResolvido=x.s||{}; if(x.f) Object.assign(CHK_FRIO,x.f); } }catch(e){}
 }
 
 function chkSelecionarTurno(turno){
@@ -3087,7 +3107,7 @@ function chkSelecionarTurno(turno){
   chkLerRascunho();
   document.getElementById('chkBtnAb').classList.toggle('ativo', turno==='abertura');
   document.getElementById('chkBtnFe').classList.toggle('ativo', turno==='fechamento');
-  document.getElementById('chkModalTitle').textContent = turno==='abertura' ? '🌅 Checklist de Abertura' : '🌙 Checklist de Fechamento';
+  document.getElementById('chkModalTitle').textContent = turno==='abertura' ? (chkpEhParte(turno)&&chkpParte(CHKP.parte)?'🌅 Abertura — '+chkpParte(CHKP.parte).nome:'🌅 Checklist de Abertura') : '🌙 Checklist de Fechamento';
   const m=document.getElementById('chkModalMsg'); if(m) m.textContent='';
   carregarItensChecklist();
 }
@@ -3098,7 +3118,8 @@ async function carregarItensChecklist(){
   chkItensData = []; atualizarBotaoSalvarChk();
   const turno=chkTurnoAtual;
   try{
-    const itens=await chkItensDoTurno(turno);
+    let itens=await chkItensDoTurno(turno);
+    if(chkpEhParte(turno)&&CHKP.parte) itens=itens.filter(it=>it.momento===CHKP.parte); // checklist em partes: só os itens da parte aberta
     if(turno!==chkTurnoAtual) return;
     if(!itens.length){
       body.innerHTML='<div style="color:#888;text-align:center;padding:16px">Esta loja não tem itens neste checklist.</div>';
@@ -3135,7 +3156,8 @@ function renderItensChecklist(){
       ${ab?`<div class="chk-reinc${ab.vezes>=2?' forte':''}">${chkTextoAberto(ab)}</div>`:''}
       <span class="chk-item-txt">${it.item}</span>
       ${it.foto?'<div style="flex-basis:100%;width:100%">'+chkFotoObrigHtml(id,it.foto)+'</div>':''}
-      <div class="chk-item-btns"${it.foto&&!chkItemPronto(id,it.foto)?' style="opacity:.35"':''}>
+      ${it.temperatura&&CHKP.on?'<div style="flex-basis:100%;width:100%">'+chkpTempHtml(id)+'</div>':''}
+      <div class="chk-item-btns"${(it.foto&&!chkItemPronto(id,it.foto))||(it.temperatura&&CHKP.on&&!chkpTempPronto(id))?' style="opacity:.35"':''}>
         <button class="chk-btn-ok ${resp==='conforme'?'sel':''}" onclick="chkResponder('${id}','conforme')">✓</button>
         <button class="chk-btn-nok ${resp==='nao_conforme'?'sel':''}" onclick="chkResponder('${id}','nao_conforme')">✗</button>
       </div>
@@ -3183,15 +3205,17 @@ function chlTirarHtml(it){
   if(!CHL.on) return ''; const id=String(it.id); if(/^lj_/.test(id)) return '';
   const rec=CHL.est&&(CHL.est.pedidos||[]).find(p=>String(p.itemId)===id&&p.situacao==='recusado');
   if(it.tirarPedido) return '<div class="chl-info">⏳ Você pediu para tirar este item da loja. Ele está sendo analisado pela gestão. Continue respondendo até a aprovação.</div>';
+  if(CHL.tirar===id&&CHL.tirarHor) return '<div class="chl-form"><div class="chl-firme">⏰ <b>Este item não faz sentido no horário desta parte?</b><br>Descreva com detalhes por que não dá para fazer agora e em que horário faria sentido. A gestão analisa e decide se muda para a rede ou só para a sua loja. Até lá, o item continua obrigatório.</div><b>Motivo:</b><textarea id="chlMotivo" placeholder="Por que não faz sentido agora e quando faria (mínimo 30 letras)."></textarea><div class="chl-acoes"><button type="button" class="chl-btn pri" onclick="chlEnviarTirar(\''+id+'\')">Enviar pedido</button><button type="button" class="chl-btn" onclick="CHL.tirar=null;CHL.tirarHor=0;renderItensChecklist()">Cancelar</button></div></div>';
   if(CHL.tirar===id) return '<div class="chl-form"><div class="chl-firme">⚠️ <b>ATENÇÃO: este pedido vai ser analisado pela gestão.</b><br>Descreva com detalhes por que este item não faz parte da sua loja (o que a loja não tem ou por que não se aplica). Pedido sem motivo claro será recusado. Até a aprovação, o item continua obrigatório e continua sendo cobrado.</div><b>Motivo:</b><textarea id="chlMotivo" placeholder="Descreva o motivo com detalhes (mínimo 30 letras)."></textarea><div class="chl-acoes"><button type="button" class="chl-btn pri" onclick="chlEnviarTirar(\''+id+'\')">Enviar pedido</button><button type="button" class="chl-btn" onclick="CHL.tirar=null;renderItensChecklist()">Cancelar</button></div></div>';
   // 06/12/2026: recusado é final — some o botão de pedir de novo (servidor 2026-12-06-a também recusa)
   if(rec) return '<div class="chl-info chl-recusa">❌ <b>Não foi aceito pela diretoria.</b> '+escChk(rec.resposta||'')+'</div>';
-  return '<button type="button" class="chl-link" onclick="CHL.tirar=\''+id+'\';renderItensChecklist()">Não faz parte da minha loja</button>';
+  return '<button type="button" class="chl-link" onclick="CHL.tirar=\''+id+'\';CHL.tirarHor=0;renderItensChecklist()">Não faz parte da minha loja</button>'+(chkpEhParte()&&chkpParte(CHKP.parte)?'<button type="button" class="chl-link" style="margin-left:12px" onclick="CHL.tirar=\''+id+'\';CHL.tirarHor=1;renderItensChecklist()">Não faz sentido neste horário</button>':'');
 }
 async function chlEnviarTirar(id){
   const m=(document.getElementById('chlMotivo')||{}).value||''; if(m.trim().length<30){ alert('Descreva o motivo com detalhes (mínimo 30 letras). O pedido vai ser analisado pela gestão.'); return; }
-  try{ const r=await authPost({action:'chkLjTirar',unidade:unidadeAtual,senha:pvSenha(),papel:papelAtual(),itemId:id,motivo:m.trim()});
-    const it=chkItensData.find(x=>String(x.id)===id); if(it) it.tirarPedido=true; CHL.tirar=null;
+  const hor=CHL.tirarHor&&chkpEhParte()&&chkpParte(CHKP.parte); // checklist em partes: "não faz sentido neste horário" vai no mesmo pedido, com o motivo marcado
+  try{ const r=await authPost({action:'chkLjTirar',unidade:unidadeAtual,senha:pvSenha(),papel:papelAtual(),itemId:id,motivo:(hor?'Não faz sentido neste horário ('+hor.nome+'): ':'')+m.trim()});
+    const it=chkItensData.find(x=>String(x.id)===id); if(it) it.tirarPedido=true; CHL.tirar=null; CHL.tirarHor=0;
     alert(r.teste?'🧪 Modo teste: o pedido não foi gravado.':'Pedido enviado. Ele vai ser analisado pela gestão. Até a aprovação, o item continua obrigatório.'); }
   catch(e){ alert('Não enviou: '+e.message); }
   renderItensChecklist(); }
@@ -3245,11 +3269,11 @@ function chkDelAplicar(){
   clearTimeout(_chkDelTimer);
   if(!MODO_TESTE&&Object.values(CHK_DEL).some(x=>x.situacao==='aberta'||x.situacao==='enviada')) _chkDelTimer=setTimeout(chkDelCarregar,15000);
 }
-function chkDelPendente(secao){ const x=CHK_DEL[chkDelK(chkTurnoAtual,secao)]; return x&&(x.situacao==='aberta'||x.situacao==='enviada')?x:null; }
-function chkDelEsperando(){ const sec=[...new Set(chkItensData.map(it=>it.secao))]; return sec.map(s=>chkDelPendente(s)).filter(Boolean).map(x=>x.secao+' ('+x.pessoa.split(' ')[0]+(x.situacao==='enviada'?' — confirmar':'')+')'); }
+function chkDelPendente(secao){ const x=CHK_DEL[chkDelK(chkTurnoAtual,chkDelSec(secao))]; return x&&(x.situacao==='aberta'||x.situacao==='enviada')?x:null; }
+function chkDelEsperando(){ const sec=[...new Set(chkItensData.map(it=>it.secao))]; return sec.map(s=>chkDelPendente(s)).filter(Boolean).map(x=>chkpSecTxt(x.secao)+' ('+x.pessoa.split(' ')[0]+(x.situacao==='enviada'?' — confirmar':'')+')'); }
 function chkDelBarra(i){
   if(!CHK_DEL_ON) return '';
-  const secao=CHK_SECS[i], x=CHK_DEL[chkDelK(chkTurnoAtual,secao)], b='style="font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;margin:4px 6px 0 0"';
+  const secao=CHK_SECS[i], x=CHK_DEL[chkDelK(chkTurnoAtual,chkDelSec(secao))], b='style="font-size:12px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;margin:4px 6px 0 0"';
   if(!x||x.situacao==='cancelada') return `<div style="margin:-2px 0 6px"><button type="button" ${b} onclick="chkDelPassar(${i})">👥 Passar para alguém da equipe</button></div>`;
   const nome=escChk(x.pessoa);
   if(x.situacao==='aberta') return `<div class="chk-del" style="background:#1a2433;border:1px solid #3aa0ff;border-radius:10px;padding:9px;margin:4px 0 8px;font-size:13px">⏳ <b>Com ${nome}</b> desde ${escChk(x.hora||'')} — esperando ela(e) enviar.<br>
@@ -3285,28 +3309,28 @@ async function chkDelPassar(i){
 }
 async function chkDelEscolher(i,nome){
   nome=String(nome||'').trim(); if(nome.length<2){ alert('Escolha ou escreva o nome de quem vai fazer.'); return; }
-  const secao=CHK_SECS[i], turno=chkTurnoAtual;
+  const secaoTela=CHK_SECS[i], secao=chkDelSec(secaoTela), turno=chkTurnoAtual;
   let r=null; try{ const x=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'chkDelCriar',unidade:unidadeAtual,senha:pvSenha(),slug:slugLoja(unidadeAtual),turno,secao,pessoa:nome})}); r=JSON.parse(await x.text()); }catch(e){ r=null; }
   if(!(r&&r.ok)){ alert('Não consegui passar esta parte: '+((r&&r.erro)||'sem conexão')); return; }
   const agora=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
   const base=location.href.replace(/[^/]*$/,'');
   CHK_DEL[chkDelK(turno,secao)]=r.teste
-    ? {id:'teste'+Date.now(),turno,secao,pessoa:nome,situacao:'aberta',hora:agora,respostas:{},link:base+'equipe-checklist.html?teste=1&'+new URLSearchParams({loja:unidadeAtual,slug:slugLoja(unidadeAtual),turno,secao,pessoa:nome}).toString()}
+    ? {id:'teste'+Date.now(),turno,secao,pessoa:nome,situacao:'aberta',hora:agora,respostas:{},link:base+'equipe-checklist.html?teste=1&'+new URLSearchParams({loja:unidadeAtual,slug:slugLoja(unidadeAtual),turno,secao:secaoTela,pessoa:nome}).toString()}
     : {id:r.id,turno,secao,pessoa:nome,situacao:'aberta',hora:agora,respostas:{},link:r.link};
   if(typeof logProva==='function') logProva('CHECKLIST_PARTE_PASSADA', turno+' '+secao+' → '+nome);
   renderItensChecklist(); chkDelQR(i); chkDelAplicar();
 }
 function chkDelQR(i){
-  const x=CHK_DEL[chkDelK(chkTurnoAtual,CHK_SECS[i])]; if(!x) return;
+  const x=CHK_DEL[chkDelK(chkTurnoAtual,chkDelSec(CHK_SECS[i]))]; if(!x) return;
   let svg=''; try{ const q=qrcode(0,'M'); q.addData(x.link); q.make(); svg=q.createSvgTag(6,2); }catch(e){ svg='<div style="color:#ff4d4d">Não consegui desenhar o QR. Mande o link pelo WhatsApp.</div>'; }
-  const zap='https://wa.me/?text='+encodeURIComponent('Checklist da Dina — '+x.secao+'. Abra este link no seu celular, dentro da loja, e faça a sua parte: '+x.link);
-  chkDelModal('<div style="font-weight:900;font-size:16px;text-align:center">📱 '+escChk(x.pessoa)+', aponte a câmera</div><div style="font-size:13px;color:var(--muted);text-align:center;margin:4px 0 10px">Parte: <b>'+escChk(x.secao)+'</b> · vale só hoje e só dentro da loja'+(MODO_TESTE?'<br>🧪 No teste o QR abre a tela como a pessoa vê, sem gravar.':'')+'</div>'+
+  const zap='https://wa.me/?text='+encodeURIComponent('Checklist da Dina — '+chkpSecTxt(x.secao)+'. Abra este link no seu celular, dentro da loja, e faça a sua parte: '+x.link);
+  chkDelModal('<div style="font-weight:900;font-size:16px;text-align:center">📱 '+escChk(x.pessoa)+', aponte a câmera</div><div style="font-size:13px;color:var(--muted);text-align:center;margin:4px 0 10px">Parte: <b>'+escChk(chkpSecTxt(x.secao))+'</b> · vale só hoje e só dentro da loja'+(MODO_TESTE?'<br>🧪 No teste o QR abre a tela como a pessoa vê, sem gravar.':'')+'</div>'+
     '<div style="background:#fff;border-radius:12px;padding:10px;display:flex;justify-content:center">'+svg+'</div>'+
     '<a href="'+zap+'" target="_blank" style="display:block;text-align:center;margin-top:12px;padding:11px;border-radius:10px;background:#25D366;color:#06110b;font-weight:800;text-decoration:none">📲 Mandar o link pelo WhatsApp</a>'+
     '<button type="button" onclick="chkDelFechar()" style="width:100%;margin-top:10px;padding:11px;border-radius:10px;border:none;background:var(--d-red,#e63946);color:#fff;font-weight:800">Pronto — continuar o checklist</button>');
 }
 async function chkDelConfirmar(i){
-  const x=CHK_DEL[chkDelK(chkTurnoAtual,CHK_SECS[i])]; if(!x) return;
+  const x=CHK_DEL[chkDelK(chkTurnoAtual,chkDelSec(CHK_SECS[i]))]; if(!x) return;
   if(!MODO_TESTE){ let r=null; try{ const y=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'chkDelConfirmar',unidade:unidadeAtual,senha:pvSenha(),id:x.id})}); r=JSON.parse(await y.text()); }catch(e){}
     if(!(r&&r.ok)){ alert('Não confirmou: '+((r&&r.erro)||'sem conexão')); return; } }
   x.situacao='confirmada'; x.confirmadoHora=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
@@ -3315,13 +3339,13 @@ async function chkDelConfirmar(i){
   renderItensChecklist();
 }
 async function chkDelCancelar(i){
-  const k=chkDelK(chkTurnoAtual,CHK_SECS[i]), x=CHK_DEL[k]; if(!x) return;
+  const k=chkDelK(chkTurnoAtual,chkDelSec(CHK_SECS[i])), x=CHK_DEL[k]; if(!x) return;
   if(!confirm('Cancelar esta parte com '+x.pessoa+'? Você mesmo vai fazer os itens.')) return;
   if(!MODO_TESTE){ try{ await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'chkDelCancelar',unidade:unidadeAtual,senha:pvSenha(),id:x.id})}); }catch(e){} }
   delete CHK_DEL[k]; renderItensChecklist();
 }
 function chkDelSimular(i){ // só no modo teste: mostra ao Robson o que acontece quando a pessoa envia
-  const secao=CHK_SECS[i], x=CHK_DEL[chkDelK(chkTurnoAtual,secao)]; if(!x) return;
+  const secao=CHK_SECS[i], x=CHK_DEL[chkDelK(chkTurnoAtual,chkDelSec(secao))]; if(!x) return;
   const its=chkItensData.filter(it=>it.secao===secao); x.respostas={};
   its.forEach((it,k)=>{ x.respostas[String(it.id)]=k===its.length-1&&its.length>1?{status:'nao_conforme',obs:'(teste) exemplo de problema que a pessoa encontrou',resolvido:false,fotoUrl:''}:{status:'conforme'}; });
   x.situacao='enviada'; x.enviadoHora=new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
@@ -3335,9 +3359,9 @@ function chkDelSimular(i){ // só no modo teste: mostra ao Robson o que acontece
 const CHK_FOTO_MOSTRAR={sorteio:'o item sorteado (vá até ele)',buffet:'o buffet montado (as cubas com comida)',refrigerante:'a máquina de refrigerante (o painel e os bicos)',tv:'as TVs do salão',ar:'o aparelho de ar-condicionado',gas:'o cilindro de gás com o relógio de pressão',termostato:'o painel do termostato do buffet (o número da temperatura)'};
 // Termostato do buffet (servidor 2026-11-21-c): a IA lê o número; se não ler, o gerente digita (o GDI confere). Fora de 80–90 °C = problema
 const BUF_TEMP=[80,90], CHK_TEMP={}; // id → {v:número|null, lida:true|false, lido:número da IA}
-function chkTempObs(v){ return 'Temperatura do buffet '+v+' °C (o certo é de '+BUF_TEMP[0]+' a '+BUF_TEMP[1]+' °C)'; }
+function chkTempObs(v){ return 'Temperatura do buffet '+v+' °C (o certo é '+chkTempFaixaTxt()+')'; }
 function chkTempAplicar(id){ const t=CHK_TEMP[id]; if(!t||t.v===null||t.v===undefined) return;
-  if(t.v<BUF_TEMP[0]||t.v>BUF_TEMP[1]){ chkRespostas[id]='nao_conforme'; if((chkObs[id]||'').trim().length<CHK_MIN_DESC||/^Temperatura do buffet/.test(chkObs[id]||'')) chkObs[id]=chkTempObs(t.v); }
+  if(t.v<chkTempFaixa()[0]||t.v>chkTempFaixa()[1]){ chkRespostas[id]='nao_conforme'; if((chkObs[id]||'').trim().length<CHK_MIN_DESC||/^Temperatura do buffet/.test(chkObs[id]||'')) chkObs[id]=chkTempObs(t.v); }
   else if(chkRespostas[id]==='nao_conforme'&&/^Temperatura do buffet/.test(chkObs[id]||'')){ delete chkRespostas[id]; chkObs[id]=''; } }
 function chkTempDigitar(id,val){ const n=parseFloat(String(val).replace(',','.')); const t=CHK_TEMP[id]=CHK_TEMP[id]||{v:null,lida:false};
   t.v=isFinite(n)?Math.round(n*10)/10:null; t.lida=t.lido!==undefined&&t.lido!==null&&t.v===t.lido; }
@@ -3353,9 +3377,9 @@ function chkFotoOk(id){ const x=CHK_FOTO_OK[id]; return !!(x&&x.ia&&(chkFotos[id
 function chkFotoObrigHtml(id,tipo){
   const x=CHK_FOTO_OK[id]||{}, m=CHK_FOTO_MOSTRAR[tipo]||'o item';
   if(x.conferindo) return `<div class="chk-det" style="font-size:13px;color:var(--muted)">⏳ Conferindo a foto…</div>`;
-  if(chkFotoOk(id)&&tipo==='termostato'&&(!x.equipe||!chkItemPronto(id,tipo))){ const t=CHK_TEMP[id]||{v:null}, lido=t.lido!==undefined&&t.lido!==null, fora=t.v!==null&&(t.v<BUF_TEMP[0]||t.v>BUF_TEMP[1]);
+  if(chkFotoOk(id)&&tipo==='termostato'&&(!x.equipe||!chkItemPronto(id,tipo))){ const t=CHK_TEMP[id]||{v:null}, lido=t.lido!==undefined&&t.lido!==null, fora=t.v!==null&&(t.v<chkTempFaixa()[0]||t.v>chkTempFaixa()[1]);
     return `<div class="chk-det-linha" style="font-size:13px">${chkFotos[id]?`<img src="${chkFotos[id]}" alt="foto" style="width:96px;height:72px;object-fit:cover;border-radius:8px;flex-shrink:0">`:''}<span style="color:${lido?'#2ecc71':'#ffb020'};font-weight:700">${lido?'✅ A IA leu '+t.lido+' °C':'⚠️ A IA não leu o número — digite o que aparece no painel (o GDI confere a foto)'}</span><button type="button" class="chk-foto-btn" onclick="chkFotoObrigTirar('${id}')">Tirar outra</button></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;font-weight:700">🌡️ Temperatura: <input type="number" inputmode="decimal" id="chkTemp_${id}" value="${t.v===null?'':t.v}" oninput="chkTempDigitar('${id}',this.value)" onchange="chkTempConfirmar('${id}',this.value)" style="width:90px;padding:8px;border-radius:8px;border:2px solid ${fora?'#ff4d4d':'var(--border)'};background:var(--surface);color:var(--text);font-size:16px;font-weight:800"> °C <span style="font-weight:400;color:var(--muted)">(certo: ${BUF_TEMP[0]} a ${BUF_TEMP[1]} °C)</span></div>${fora?'<div style="color:#ff4d4d;font-size:12px;margin-top:4px">Fora da faixa: o item fica com problema. Ajuste o termostato e confira de novo.</div>':''}`; }
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;font-weight:700">🌡️ Temperatura: <input type="number" inputmode="decimal" id="chkTemp_${id}" value="${t.v===null?'':t.v}" oninput="chkTempDigitar('${id}',this.value)" onchange="chkTempConfirmar('${id}',this.value)" style="width:90px;padding:8px;border-radius:8px;border:2px solid ${fora?'#ff4d4d':'var(--border)'};background:var(--surface);color:var(--text);font-size:16px;font-weight:800"> °C <span style="font-weight:400;color:var(--muted)">(certo: ${chkTempFaixa()[1]>=999?chkTempFaixa()[0]+' °C ou mais':chkTempFaixa()[0]+' a '+chkTempFaixa()[1]+' °C'})</span></div>${fora?'<div style="color:#ff4d4d;font-size:12px;margin-top:4px">Fora da faixa: o item fica com problema. Ajuste o termostato e confira de novo.</div>':''}`; }
   if(chkFotoOk(id)&&tipo==='gas'&&(!x.equipe||!chkItemPronto(id,tipo))){ const g=CHK_GAS[id]||'', b=(v,t,c)=>`<button type="button" onclick="chkGasMarcar('${id}','${v}')" style="flex:1;padding:10px 4px;border-radius:10px;font-weight:800;font-size:13px;border:2px solid ${g===v?c:'var(--border)'};background:${g===v?c:'var(--surface)'};color:${g===v?'#06110b':'var(--text)'}">${t}</button>`;
     return `<div class="chk-det-linha" style="font-size:13px">${chkFotos[id]?`<img src="${chkFotos[id]}" alt="foto" style="width:96px;height:72px;object-fit:cover;border-radius:8px;flex-shrink:0">`:''}<span style="color:${x.ia==='conferir'?'#ffb020':'#2ecc71'};font-weight:700">${x.ia==='conferir'?'⚠️ Foto aceita — o GDI vai conferir':'✅ Foto guardada'}</span><button type="button" class="chk-foto-btn" onclick="chkFotoObrigTirar('${id}')">Tirar outra</button></div>
       <div style="font-size:13px;font-weight:700;margin:6px 0 4px">Onde está o ponteiro do relógio do gás?</div><div style="display:flex;gap:6px">${b('cheio','🟢 Cheio','#2ecc71')}${b('metade','🟡 Metade','#ffd000')}${b('acabando','🔴 Acabando','#ff4d4d')}</div>${g==='acabando'?'<div style="color:#ff4d4d;font-size:12px;margin-top:4px">O Sidinei e o GDI vão ser avisados para trocar o gás.</div>':''}`; }
@@ -3462,6 +3486,8 @@ function atualizarBotaoSalvarChk(){
   const semDesc=chkItensData.filter(it=>chkRespostas[String(it.id)]==='nao_conforme' && (chkObs[String(it.id)]||'').trim().length<CHK_MIN_DESC).length;
   const espera=chkDelEsperando();
   if(espera.length){ btn.disabled=true; btn.textContent='Aguardando a equipe: '+espera.join(', '); return; }
+  const semTempF=chkItensData.filter(it=>it.temperatura&&CHKP.on&&!chkpTempPronto(String(it.id))&&!chkDelPendente(it.secao)).length;
+  if(semTempF){ btn.disabled=true; btn.textContent='Falta digitar a temperatura da geladeira e do freezer ❄️'; return; }
   const semFoto=chkItensData.filter(it=>it.foto&&!chkItemPronto(String(it.id),it.foto)&&!chkDelPendente(it.secao)).length;
   if(semFoto){ const soPont=!chkItensData.some(it=>it.foto&&!chkFotoOk(String(it.id))&&!chkDelPendente(it.secao)); btn.disabled=true; btn.textContent=soPont?'Falta completar: ponteiro do gás 🔥 ou temperatura do buffet 🌡️':'Falta bater a foto de '+semFoto+' item(ns) 📷'; return; }
   const completo= total>0 && feitos===total && !semDesc;
@@ -3476,7 +3502,8 @@ function chkIrAoItem(id){ try{ const el=document.querySelector('.chk-item-row[da
 function chkResponder(id, status){
   const itF=chkItensData.find(x=>String(x.id)===String(id));
   if(itF&&itF.foto&&!chkFotoOk(String(id))){ chkFotoObrigTirar(String(id)); return; } // foto obrigatória: primeiro a foto
-  if(itF&&itF.foto==='termostato'){ const t=CHK_TEMP[String(id)]; if(!t||t.v===null){ alert('Primeiro informe a temperatura que aparece no painel do termostato (campo 🌡️ embaixo da foto).'); chkIrAoItem(String(id)); return; } chkTempAplicar(String(id)); if((t.v<BUF_TEMP[0]||t.v>BUF_TEMP[1])&&status==='conforme'){ alert('A temperatura está fora de '+BUF_TEMP[0]+'–'+BUF_TEMP[1]+' °C: o item fica com problema até ajustar o termostato.'); renderItensChecklist(); return; } }
+  if(itF&&itF.temperatura&&CHKP.on){ if(!chkpTempPronto(String(id))){ alert('Primeiro digite a temperatura da geladeira e do freezer (os 2 números embaixo do item).'); chkIrAoItem(String(id)); return; } const fx=chkpFaixas(), t=CHK_FRIO[String(id)]; if((t.f>fx[0]||t.c>fx[1])&&status==='conforme'){ alert('A temperatura está fora da faixa: o item fica com problema até ajustar.'); return; } }
+  if(itF&&itF.foto==='termostato'){ const t=CHK_TEMP[String(id)]; if(!t||t.v===null){ alert('Primeiro informe a temperatura que aparece no painel do termostato (campo 🌡️ embaixo da foto).'); chkIrAoItem(String(id)); return; } chkTempAplicar(String(id)); if((t.v<chkTempFaixa()[0]||t.v>chkTempFaixa()[1])&&status==='conforme'){ alert(chkTempFaixa()[1]>=999?'A temperatura está abaixo de '+chkTempFaixa()[0]+' °C: o item fica com problema até esquentar o buffet.':'A temperatura está fora de '+BUF_TEMP[0]+'–'+BUF_TEMP[1]+' °C: o item fica com problema até ajustar o termostato.'); renderItensChecklist(); return; } }
   if(itF&&itF.foto==='gas'&&!CHK_GAS[String(id)]){ alert('Primeiro marque onde está o ponteiro do relógio do gás: toque em 🟢 Cheio, 🟡 Metade ou 🔴 Acabando, embaixo da foto.'); chkIrAoItem(String(id)); try{ logProva('CHECKLIST_GAS_SEM_PONTEIRO',String(id)+(CHK_FOTO_OK[String(id)]&&CHK_FOTO_OK[String(id)].equipe?' (equipe)':'')); }catch(e){} return; }
   if(itF&&itF.foto==='gas'&&CHK_GAS[String(id)]==='acabando'&&status==='conforme'){ alert('Você marcou o gás 🔴 acabando: este item fica com problema até trocar o gás.'); return; }
   chkRespostas[String(id)] = status;
@@ -3493,14 +3520,14 @@ async function chtCarregar(){
     const r=await chkJsonp({action:'chkLjTempoMin',unidade:unidadeAtual},15000); if(r&&r.ok){ CHT.tempos=r.tempos; CHT.sorteio=r.sorteio||2; return (CHT.on=true); } }catch(e){}
   return false; // falhou: tenta de novo na próxima abertura
 }
-function chtIni(turno){ const k=chaveHoje('chk_ini_'+turno); let v=Number(localStorage.getItem(k)||0); if(!v){ v=Date.now(); try{ localStorage.setItem(k,String(v)); }catch(e){} } return v; }
-function chtMin(){ return CHT.on&&CHT.tempos?(Number(CHT.tempos[chkTurnoAtual])||0):0; }
+function chtIni(turno){ const k=chaveHoje('chk_ini_'+turno+chkpSufixo(turno)); let v=Number(localStorage.getItem(k)||0); if(!v){ v=Date.now(); try{ localStorage.setItem(k,String(v)); }catch(e){} } return v; }
+function chtMin(){ if(chkpEhParte()&&CHKP.parte){ const p=chkpParte(CHKP.parte); return CHT.on&&p?(Number(p.min)||0):0; } return CHT.on&&CHT.tempos?(Number(CHT.tempos[chkTurnoAtual])||0):0; }
 function chtFaltaMs(){ const m=chtMin(); if(!m) return 0; return Math.max(0, chtIni(chkTurnoAtual)+m*60000-Date.now()); }
 function chtSorteio(itens,turno){
-  const k=chaveHoje('chk_sort_'+turno), elig=itens.filter(it=>!it.foto&&it.tipo!=='numero');
+  const k=chaveHoje('chk_sort_'+turno+chkpSufixo(turno)), elig=itens.filter(it=>!it.foto&&it.tipo!=='numero'&&!it.temperatura);
   let ids=null; try{ ids=JSON.parse(localStorage.getItem(k)||'null'); }catch(e){}
   if(!Array.isArray(ids)||!ids.every(id=>elig.some(it=>String(it.id)===String(id)))){ const a=elig.slice(); ids=[];
-    while(a.length&&ids.length<CHT.sorteio) ids.push(String(a.splice(Math.floor(Math.random()*a.length),1)[0].id));
+    while(a.length&&ids.length<chkpSorteioN(turno)) ids.push(String(a.splice(Math.floor(Math.random()*a.length),1)[0].id));
     try{ localStorage.setItem(k,JSON.stringify(ids)); }catch(e){} }
   itens.forEach(it=>{ if(ids.includes(String(it.id))) it.foto='sorteio'; });
 }
@@ -3514,7 +3541,130 @@ function chtInfo(){
   el.innerHTML='⏱ Checklist aberto há <b>'+ab+' min</b>. Nesta loja, o checklist de '+chkTurnoAtual+' leva no mínimo <b>'+m+' min</b> feito andando pela loja.'+
     (falta>0&&typeof MODO_TESTE!=='undefined'&&MODO_TESTE?'<br><button type="button" onclick="chtPularTeste()" style="margin-top:6px;background:none;border:1px solid #b48cff;color:#b48cff;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer">⏩ Pular a espera (só no modo teste)</button>':'');
 }
-function chtPularTeste(){ try{ localStorage.setItem(chaveHoje('chk_ini_'+chkTurnoAtual),String(Date.now()-chtMin()*60000-1000)); }catch(e){} atualizarBotaoSalvarChk(); }
+function chtPularTeste(){ try{ localStorage.setItem(chaveHoje('chk_ini_'+chkTurnoAtual+chkpSufixo()),String(Date.now()-chtMin()*60000-1000)); }catch(e){} atualizarBotaoSalvarChk(); }
+
+// ════════ CHECKLIST DE ABERTURA EM PARTES (10/12/2026, servidor 2026-12-11-c, recurso chkPartes; aprovado pelo Robson em 10/12) ════════
+// Com a chave ligada no Admin (ou no modo teste), a abertura vira partes com horário: Chegada, Antes de abrir a porta, Antes do buffet e
+// Conferência de linha (Isaac Noite: Passagem de turno e linha). Cada parte só abre no seu horário; fora do horário ainda dá para fazer,
+// mas conta atraso. A Chegada (ou a Passagem) libera o placar; o envio precisa de todas as partes. Com a chave desligada nada muda.
+// Com o placar aberto: som, aviso grande e vibração (só Android) quando a parte abre e 10 min antes de fechar.
+let CHKP={on:false,sit:null,parte:null,feitas:{},offset:0,simMin:null,timer:null,audio:null};
+async function chkpCarregar(){
+  CHKP.on=false;
+  try{ if(!(await chkRecursos()).includes('chkPartes')) return false;
+    const p={action:'chkPartesSituacao',unidade:unidadeAtual}; if(MODO_TESTE){ p.verPartes='1'; p.senhaAdmin=pvSenha(); }
+    const r=await chkJsonp(p,15000);
+    if(r&&r.ok&&r.ligada&&Array.isArray(r.partes)&&r.partes.length){ CHKP.sit=r; CHKP.offset=(r.agoraMs||Date.now())-Date.now(); CHKP.on=true; chkpRelogio(); }
+  }catch(e){}
+  return CHKP.on;
+}
+function chkpEhParte(turno){ return CHKP.on&&(turno||chkTurnoAtual)==='abertura'; }
+function chkpSufixo(turno){ return chkpEhParte(turno)&&CHKP.parte?'_'+CHKP.parte:''; }
+function chkpParte(id){ return CHKP.sit?CHKP.sit.partes.find(p=>p.id===id)||null:null; }
+function chkpAgoraMin(){
+  if(MODO_TESTE&&CHKP.simMin!==null) return CHKP.simMin;
+  const t=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(Date.now()+CHKP.offset)).replace(/^24/,'00');
+  return chkMinH(t);
+}
+function chkpHoraTxt(m){ m=((m%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function chkpH(h){ return String(h).replace(':','h'); }
+function chkpDo(p){ return /^(chegada|linha|passagem)$/.test(p.id)?'da':'do'; } // "da Chegada", "do Antes de abrir a porta"
+function chkpO(p){ return /^(chegada|linha|passagem)$/.test(p.id)?'a':'o'; }
+function chkpPos(p){ const m=chkpAgoraMin(); return m<240?'depois':m<chkMinH(p.ini)?'antes':m<=chkMinH(p.fim)?'dentro':'depois'; }
+function chkpTodas(){ return !!(CHKP.on&&CHKP.sit.partes.every(p=>CHKP.feitas[p.id])); }
+function chkpPrimeiraFeita(){ return !!(CHKP.on&&CHKP.feitas[CHKP.sit.partes[0].id]); }
+// próxima parte para abrir: a 1ª não feita que já abriu; se nenhuma abriu, a 1ª não feita
+function chkpProxima(){ const nf=CHKP.sit.partes.filter(p=>!CHKP.feitas[p.id]); return nf.find(p=>chkpPos(p)!=='antes')||nf[0]||null; }
+// quais partes estão feitas (pelos itens salvos hoje no servidor; o celular também lembra o que salvou)
+function chkpCalcFeitas(itAb, idsAb){
+  const f={};
+  CHKP.sit.partes.forEach(p=>{ const its=itAb.filter(it=>it.momento===p.id);
+    f[p.id]=chkOkLocal('abertura_'+p.id)||(!!its.length&&its.every(it=>idsAb.has(String(it.id).trim())||(it.novoHoje&&idsAb.size))); });
+  CHKP.feitas=f; return f;
+}
+function chkpConferirHorario(p, continuar){
+  const pos=chkpPos(p);
+  if(pos==='antes'){
+    chkMostrarAviso('⏰ AINDA NÃO É HORA', `A parte <b style="color:#FFD000">${escChk(p.nome)}</b> do checklist de abertura abre às <b style="color:#FFD000">${chkpH(p.ini)}</b> e vai até as <b>${chkpH(p.fim)}</b>.<br><br>O placar avisa quando liberar.`, 'Entendi', null);
+    return false;
+  }
+  if(pos==='depois'){
+    chkMostrarAviso('🚨 VOCÊ ESTÁ FORA DO HORÁRIO!', `⚠️ O horário ${chkpDo(p)} <b style="color:#FFD000">${escChk(p.nome)}</b> acabou às <b>${chkpH(p.fim)}</b>. Você ainda pode fazer, mas conta como atraso.<br><br>Os atrasos do mês são acompanhados pela gestão. <span style="color:#ff6b6b;font-weight:800">Se os atrasos continuarem, o seu PLACAR SERÁ BLOQUEADO no dia seguinte.</span><br><br><b>Respeite os horários do preenchimento do placar.</b>`, 'Entendi — fazer agora', continuar);
+    return false;
+  }
+  return true;
+}
+function chkpLinhaHtml(p){
+  const pos=chkpPos(p), bt=(t,cor)=>`<button class="chk-status-preencher" style="margin-top:6px${cor?';background:'+cor:''}" onclick="abrirChecklistForm('abertura',false,'${p.id}')">${t}</button>`;
+  if(CHKP.feitas[p.id]) return `<div class="chk-status-row"><span class="chk-status-label">✅ ${escChk(p.nome)}</span><span class="chk-status-tag ok">✓ Feita</span></div>`;
+  if(pos==='antes') return `<div class="chk-status-row"><span class="chk-status-label">🔒 ${escChk(p.nome)}: abre às ${chkpH(p.ini)}</span><span class="chk-status-tag pend">${chkpH(p.ini)}–${chkpH(p.fim)}</span></div>`;
+  if(pos==='dentro'){ const falta=chkMinH(p.fim)-chkpAgoraMin();
+    return `<div class="chk-status-row"><span class="chk-status-label">🟢 ${escChk(p.nome)}: liberado agora, até as ${chkpH(p.fim)}</span></div>${falta<=10?`<div style="color:#FFD000;font-weight:800;font-size:13px;margin-top:4px">⏰ Faltam ${Math.max(0,falta)} minutos para fechar ${chkpO(p)} ${escChk(p.nome)}.</div>`:''}${bt('📋 Fazer agora: '+escChk(p.nome))}`; }
+  return `<div class="chk-status-row"><span class="chk-status-label">⚠️ O horário ${chkpDo(p)} ${escChk(p.nome)} acabou às ${chkpH(p.fim)}. Você ainda pode fazer, mas conta como atraso.</span></div>${bt('📋 Fazer agora: '+escChk(p.nome),'#C00000')}`;
+}
+function chkpCardHtml(){
+  const ps=CHKP.sit.partes, feitas=ps.filter(p=>CHKP.feitas[p.id]).length;
+  let h=`<div style="font-weight:800;margin-bottom:6px">🌅 Checklist de abertura em ${ps.length} partes <span style="font-weight:400;color:var(--muted);font-size:12px">(${feitas} de ${ps.length} feitas)</span></div>`;
+  if(feitas===ps.length) h+=`<div style="color:var(--green,#2ecc71);font-weight:800;margin-bottom:6px">✅ Abertura completa: as ${ps.length} partes feitas.</div>`;
+  else { const ult=[...ps].reverse().find(p=>CHKP.feitas[p.id]), prox=ps.find(p=>!CHKP.feitas[p.id]);
+    if(ult&&prox&&chkpPos(prox)==='antes') h+=`<div style="color:var(--green,#2ecc71);font-size:13px;margin-bottom:6px">✅ ${escChk(ult.nome)} feita! A próxima parte abre às ${chkpH(prox.ini)}. O placar avisa quando liberar.</div>`; }
+  h+=ps.map(chkpLinhaHtml).join('<div style="height:6px"></div>');
+  if(MODO_TESTE) h+=chkpTesteHtml();
+  return h;
+}
+// modo teste: pular para o horário de cada parte (só muda o relógio do teste; nada é gravado)
+function chkpTesteHtml(){
+  const b=(t,m)=>`<button type="button" onclick="chkpSimular(${m})" style="margin:4px 6px 0 0;background:none;border:1px solid #b48cff;color:#b48cff;border-radius:8px;padding:6px 9px;font-weight:700;font-size:12px;cursor:pointer">${t}</button>`;
+  return `<div style="margin-top:10px;border-top:1px dashed #b48cff;padding-top:8px;font-size:12px;color:#b48cff">🧪 <b>Simular horário (só no teste):</b> ${CHKP.simMin!==null?'agora é '+chkpH(chkpHoraTxt(CHKP.simMin)):'hora real'}<br>`+
+    CHKP.sit.partes.map(p=>b(p.nome+' '+chkpH(chkpHoraTxt(chkMinH(p.ini)+5)),chkMinH(p.ini)+5)+b('10 min antes de fechar',chkMinH(p.fim)-10)).join('')+b('Depois do horário da '+escChk(CHKP.sit.partes[0].nome),chkMinH(CHKP.sit.partes[0].fim)+15)+b('Hora real','null')+`</div>`;
+}
+function chkpSimular(m){ CHKP.simMin=m; try{ Object.keys(localStorage).filter(k=>k.indexOf('dinateste_')===0&&k.indexOf('_chkp_av_')>0).forEach(k=>localStorage.removeItem(k)); }catch(e){} renderEtapasChecklist(); chkpTick(); }
+// avisos com o placar aberto (som + aviso grande + vibração no Android; no iPhone só som e aviso)
+function chkpRelogio(){ clearInterval(CHKP.timer); CHKP.timer=setInterval(chkpTick,20000); setTimeout(chkpTick,3000);
+  const destravar=()=>{ try{ if(!CHKP.audio){ const C=window.AudioContext||window.webkitAudioContext; if(C) CHKP.audio=new C(); } if(CHKP.audio&&CHKP.audio.state==='suspended') CHKP.audio.resume(); }catch(e){} };
+  ['touchstart','click','keydown'].forEach(ev=>document.addEventListener(ev,destravar,{once:true,passive:true})); }
+function chkpSom(){ try{ const a=CHKP.audio; if(!a) return; if(a.state==='suspended') a.resume(); [0,0.35,0.7].forEach(t=>{ const o=a.createOscillator(), g=a.createGain(); o.type='square'; o.frequency.value=880; g.gain.value=0.2; o.connect(g); g.connect(a.destination); o.start(a.currentTime+t); o.stop(a.currentTime+t+0.22); }); }catch(e){} }
+function chkpTick(){
+  if(!CHKP.on||!unidadeAtual) return;
+  const m=chkpAgoraMin(); let aviso=null;
+  CHKP.sit.partes.forEach(p=>{ if(CHKP.feitas[p.id]||aviso) return; const ini=chkMinH(p.ini), fim=chkMinH(p.fim), k=id=>chaveHoje('chkp_av_'+p.id+'_'+id);
+    if(m>=fim-10&&m<=fim){ if(!localStorage.getItem(k('falta'))){ aviso={p:p,tipo:'falta',txt:`Faltam ${Math.max(0,fim-m)} minutos para fechar ${chkpO(p)} <b>${escChk(p.nome)}</b>.`}; try{ localStorage.setItem(k('falta'),'1'); localStorage.setItem(k('abriu'),'1'); }catch(e){} } }
+    else if(m>=ini&&m<fim-10){ if(!localStorage.getItem(k('abriu'))){ aviso={p:p,tipo:'abriu',txt:`<b>${escChk(p.nome)}</b>: liberado agora, até as ${chkpH(p.fim)}.`}; try{ localStorage.setItem(k('abriu'),'1'); }catch(e){} } } });
+  const body=document.getElementById('chkStatusBody'); if(body&&!document.getElementById('chkModal').style.display.includes('flex')) renderEtapasChecklist();
+  if(aviso) chkpAvisar(aviso);
+}
+function chkpAvisar(a){
+  chkpSom(); try{ if(navigator.vibrate) navigator.vibrate([400,200,400,200,400]); }catch(e){}
+  let ov=document.getElementById('chkpAviso');
+  if(!ov){ ov=document.createElement('div'); ov.id='chkpAviso'; ov.style.cssText='position:fixed;inset:0;z-index:1100;background:rgba(7,9,14,.94);display:flex;align-items:center;justify-content:center;padding:22px'; document.body.appendChild(ov); }
+  ov.innerHTML=`<div style="max-width:380px;width:100%;text-align:center;color:#fff;font-family:Inter,Arial,sans-serif"><div style="font-size:60px">${a.tipo==='falta'?'⏰':'🔔'}</div><div style="font-size:21px;line-height:1.45;margin:12px 0 18px">${a.txt}</div>`+
+    `<button type="button" onclick="document.getElementById('chkpAviso').remove();abrirChecklistForm('abertura',false,'${a.p.id}')" style="width:100%;background:#C00000;border:none;border-radius:12px;color:#fff;font-size:17px;font-weight:800;padding:16px;cursor:pointer">📋 Fazer agora</button>`+
+    `<button type="button" onclick="document.getElementById('chkpAviso').remove()" style="width:100%;margin-top:10px;background:none;border:1px solid #556;border-radius:12px;color:#aab;font-size:14px;padding:12px;cursor:pointer">Depois</button></div>`;
+  try{ logProva('CHECKLIST_PARTE_AVISO', a.p.id+' '+a.tipo); }catch(e){}
+}
+// item da temperatura das geladeiras: o gerente digita os 2 números (sem foto)
+const CHK_FRIO={}; // id → {f, c}
+function chkpTempHtml(id){
+  const t=CHK_FRIO[id]||{}, fx=chkpFaixas(), fm=fx[0], cm=fx[1];
+  const foraF=t.f!==undefined&&t.f!==null&&t.f>fm, foraC=t.c!==undefined&&t.c!==null&&t.c>cm, cx=(k,v,fora)=>`<input type="number" inputmode="decimal" step="0.1" value="${v===undefined||v===null?'':v}" oninput="chkpTempDig('${id}','${k}',this.value)" onchange="chkpTempOk('${id}')" style="width:80px;padding:8px;border-radius:8px;border:2px solid ${fora?'#ff4d4d':'var(--border)'};background:var(--surface);color:var(--text);font-size:16px;font-weight:800">`;
+  return `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;font-size:13px;font-weight:700">❄️ Geladeira: ${cx('f',t.f,foraF)} °C <span style="font-weight:400;color:var(--muted)">(até ${fm} °C)</span></div>`+
+    `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:6px;font-size:13px;font-weight:700">🧊 Freezer/câmara: ${cx('c',t.c,foraC)} °C <span style="font-weight:400;color:var(--muted)">(${cm} °C ou menos)</span></div>`+
+    (foraF||foraC?'<div style="color:#ff4d4d;font-size:12px;margin-top:4px">Fora da faixa: o item fica com problema. Ajuste e confira de novo.</div>':'');
+}
+function chkpTempDig(id,k,v){ const n=parseFloat(String(v).replace(',','.')); const t=CHK_FRIO[id]=CHK_FRIO[id]||{}; t[k]=isFinite(n)?Math.round(n*10)/10:null; }
+function chkpFaixas(){ const s=CHKP.sit||{}; return [s.frio&&s.frio.max!=null?s.frio.max:5, s.congelado&&s.congelado.max!=null?s.congelado.max:-18]; }
+function chkpTempOk(id){ const t=CHK_FRIO[id]||{}, fx=chkpFaixas(), fm=fx[0], cm=fx[1];
+  if(t.f===undefined||t.f===null||t.c===undefined||t.c===null){ renderItensChecklist(); return; }
+  if(t.f>fm||t.c>cm){ chkRespostas[id]='nao_conforme'; if((chkObs[id]||'').trim().length<CHK_MIN_DESC||/^Temperatura fora/.test(chkObs[id]||'')) chkObs[id]='Temperatura fora: geladeira '+t.f+' °C, freezer '+t.c+' °C'; }
+  else if(chkRespostas[id]==='nao_conforme'&&/^Temperatura fora/.test(chkObs[id]||'')){ delete chkRespostas[id]; chkObs[id]=''; }
+  chkGuardarRascunho(); renderItensChecklist(); }
+function chkpTempPronto(id){ const t=CHK_FRIO[id]||{}; return t.f!==undefined&&t.f!==null&&t.c!==undefined&&t.c!==null; }
+// termostato do buffet: na conferência de linha vale 60 °C ou mais (na abertura continua 80–90 °C)
+function chkTempFaixa(){ return chkpEhParte()&&CHKP.parte==='linha'?[(CHKP.sit&&CHKP.sit.linhaQuenteMin)||60,999]:BUF_TEMP; }
+function chkTempFaixaTxt(){ const f=chkTempFaixa(); return f[1]>=999?f[0]+' °C ou mais':'de '+f[0]+' a '+f[1]+' °C'; }
+function chkpSorteioN(turno){ if(chkpEhParte(turno)&&CHKP.parte){ const p=chkpParte(CHKP.parte); return p?Number(p.sorteio)||0:0; } return CHT.sorteio; }
+function chkDelSec(s){ return chkpEhParte()&&CHKP.parte?s+'@@'+CHKP.parte:s; } // checklist em partes: o QR leva só a parte aberta
+function chkpSecTxt(s){ const p=String(s||'').split('@@'); return p[0]; }
 
 // 04/11/2026: um salvamento por vez. Antes, enquanto o GPS era conferido o botão continuava ativo e cada toque
 // gravava o checklist de novo (até 50 vezes no mesmo minuto), enchendo a planilha.
@@ -3556,8 +3706,9 @@ async function _salvarChecklist(){
       const itens=chkItensData.map(it=>{ const id=String(it.id), st=chkRespostas[id], nok=st==='nao_conforme';
         const fo=!!it.foto, comFoto=nok||fo;
         return { id: it.id, status: st, obs: nok?(chkObs[id]||'').trim():'', resolvido: nok&&!!chkResolvido[id], foto: comFoto&&chkFotos[id]?{base64:chkFotos[id].split(',')[1],tipo:'image/jpeg'}:null, fotoUrl: comFoto&&!chkFotos[id]&&chkFotoUrl[id]?chkFotoUrl[id]:undefined,
-          fotoObrig: fo||undefined, fotoIA: fo?((CHK_FOTO_OK[id]||{}).ia||'sem_ia'):undefined, nivel: it.foto==='gas'?(CHK_GAS[id]||undefined):undefined, temp: it.foto==='termostato'&&CHK_TEMP[id]?CHK_TEMP[id].v:undefined, tempLida: it.foto==='termostato'&&CHK_TEMP[id]?!!CHK_TEMP[id].lida:undefined }; });
-      const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'salvarChecklistV2',loja:slug,turno:turno,gerente:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',itens:itens,iniciadoMs:CHT.on?chtIni(turno):undefined})});
+          fotoObrig: fo||undefined, fotoIA: fo?((CHK_FOTO_OK[id]||{}).ia||'sem_ia'):undefined, nivel: it.foto==='gas'?(CHK_GAS[id]||undefined):undefined, temp: it.foto==='termostato'&&CHK_TEMP[id]?CHK_TEMP[id].v:undefined, tempLida: it.foto==='termostato'&&CHK_TEMP[id]?!!CHK_TEMP[id].lida:undefined,
+          tempFrio: it.temperatura&&CHK_FRIO[id]?CHK_FRIO[id].f:undefined, tempCong: it.temperatura&&CHK_FRIO[id]?CHK_FRIO[id].c:undefined }; });
+      const resp=await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'salvarChecklistV2',loja:slug,turno:turno,gerente:unidadeAtual,papel:localStorage.getItem('dina_papel_'+unidadeAtual)||'gerente',itens:itens,iniciadoMs:CHT.on?chtIni(turno):undefined,momento:chkpEhParte(turno)?CHKP.parte:undefined})});
       try{ r=JSON.parse(await resp.text()); }catch(e){ r=null; }
     } else {
       // servidor antigo: grava sem foto, com a descrição na observação
@@ -3577,18 +3728,29 @@ async function _salvarChecklist(){
     return;
   }
   try{ localStorage.removeItem(chkChaveRasc()); }catch(e){}
-  msg.textContent='✓ Checklist salvo com sucesso!'; msg.style.color='#2ecc71';
-  if(typeof logProva==='function') logProva('CHECKLIST_SALVO', turno);
+  const pSalva=chkpEhParte(turno)?chkpParte(CHKP.parte):null; // checklist em partes
+  msg.textContent=pSalva?'✓ '+pSalva.nome+' salva!':'✓ Checklist salvo com sucesso!'; msg.style.color='#2ecc71';
+  if(typeof logProva==='function') logProva('CHECKLIST_SALVO', turno+(pSalva?' '+pSalva.id:''));
   // 04/11/2026: lembra no celular que o checklist do turno foi salvo hoje (se a conferência no servidor falhar
   // depois — internet ruim, servidor lento — o gerente não precisa refazer o checklist inteiro)
+  if(pSalva){
+    try{ localStorage.setItem(chaveHoje('chk_ok_abertura_'+pSalva.id), String(Date.now())); }catch(e){}
+    CHKP.feitas[pSalva.id]=true;
+    if(chkpTodas()) try{ localStorage.setItem(chaveHoje('chk_ok_abertura'), String(Date.now())); }catch(e){}
+    if(chkpPrimeiraFeita()) _liberarAbertura();
+    const prox=CHKP.sit.partes.find(p=>!CHKP.feitas[p.id]);
+    msg.textContent=chkpTodas()?'✅ Abertura completa: as '+CHKP.sit.partes.length+' partes feitas.':'✅ '+pSalva.nome+' feita!'+(prox?' A próxima parte abre às '+chkpH(prox.ini)+'. O placar avisa quando liberar.':'');
+  } else {
   try{ localStorage.setItem(chaveHoje('chk_ok_'+turno), String(Date.now())); }catch(e){}
   if(turno==='abertura') _liberarAbertura();
   else chkFechamentoFeito=true;
+  }
   renderEtapasChecklist();
   if(turno==='abertura' && r.atraso && !r.atraso.perdoado){
     if(CHK_SIT) CHK_SIT.atrasosMes=r.atraso.n;
     if(CHK_SIT) CHK_SIT.ultimoAtraso={dia:CHK_SIT.hoje,hora:r.atraso.hora,n:r.atraso.n,oque:'Checklist de abertura'};
-    setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura', !!r.atraso.bloqueia), 'Entendi', null), 1600);
+    if(pSalva) setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 FORA DO HORÁRIO', `⚠️ O horário ${chkpDo(pSalva)} <b style="color:#FFD000">${escChk(pSalva.nome)}</b> acabou às <b>${chkpH(pSalva.fim)}</b> e você salvou às <b>${r.atraso.hora}</b>. Este atraso ficou <b>registrado</b>.<br><br>`+(r.atraso.bloqueia?`<span style="color:#ff6b6b;font-weight:800">O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ${r.atraso.bloqueiaEm?' ('+r.atraso.bloqueiaEm+')':''} e só volta a funcionar quando o administrador liberar.</span>`:`<span style="color:#ff6b6b;font-weight:800">Se os atrasos continuarem, o seu PLACAR SERÁ BLOQUEADO no dia seguinte.</span>`)+'<br><br><b>Respeite os horários do preenchimento do placar.</b>', 'Entendi', null), 1600);
+    else setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura', !!r.atraso.bloqueia), 'Entendi', null), 1600);
   }
   setTimeout(()=>{ fecharChecklistForm(); carregarStatusChecklist(); carregarChkAbertos(); if(turno==='abertura'){ const c=document.getElementById('cardStartDina'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'}); } },1500);
   return true;
@@ -4080,6 +4242,7 @@ function verificarBotaoRegistrar(){
   if(HF_ATIVO && HF && HF.compra && !HF.compra.feita && !hfcTemNota() && !HF.compra.pendente && !HF.compra.semCompra && !HFC_DIA_PEND) faltando.push('🧾 Foto da compra de hortifrúti');
   if(HF_ATIVO && HF && HF.compraAtrasada) faltando.push('🧾 Compra de hortifrúti de '+HF.compraAtrasada.diaBr+' (pendente)');
   if(TRC && TRC.ativo && TRC.estado!=='fechado') faltando.push('🔒 Trancar sorvete e refrigerante (foto)');
+  if(CHKP.on&&!chkpTodas()) faltando.push('🌅 Checklist de abertura: '+CHKP.sit.partes.filter(p=>!CHKP.feitas[p.id]).map(p=>p.nome).join(', ')); // checklist em partes
   if(!chkFechamentoFeito) faltando.push('🌙 Checklist de fechamento (último passo)');
 
   if(faltando.length>0){
@@ -5415,6 +5578,11 @@ async function registrar(){
   }
   if(PV_ON){ await pvCarregar(); if(PV_DATA&&(PV_DATA.pendentes||[]).length){ verificarBotaoRegistrar(); alert('📞 Você tem reclamação do pós-venda sem resposta.\n\nLigue para o cliente e registre o que fez antes de enviar o placar.'); irParaFalta('Responder reclamação'); return; } }
   logProva('TENTATIVA_ENVIO','fat='+valFat()+' fotos='+(fotoBase64?1:0)+'/'+(fotoMotoBase64?1:0));
+  if(CHKP.on&&!chkpTodas()){ // checklist em partes: todas as partes antes de enviar
+    alert('⚠️ Falta fazer no checklist de abertura: '+CHKP.sit.partes.filter(p=>!CHKP.feitas[p.id]).map(p=>p.nome).join(', ')+'.\n\nFora do horário ainda dá para fazer, mas conta atraso.');
+    const c=document.getElementById('chkStatusWrap'); if(c) c.scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+  }
   if(!chkFechamentoFeito){
     alert('⚠️ Você precisa preencher o Checklist de Fechamento antes de registrar o placar.\n\nEle fica logo acima do botão de enviar: "🌙 Checklist de Fechamento da Unidade".');
     const c=document.getElementById('cardChkFechamento'); if(c) c.scrollIntoView({behavior:'smooth',block:'center'});
