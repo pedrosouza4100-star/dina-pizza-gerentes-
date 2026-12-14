@@ -209,20 +209,24 @@ function produtos(){
 // ── Metas ──
 function metas(){
   const ls=Object.keys(D.lojas);
-  let h='<div class="card"><span class="rot">Como a meta é sugerida</span><p class="sub" style="margin-top:6px">Base = média de cada dia da semana no <b>mesmo mês do ano passado</b> (ou no mês anterior, se não houver) × quantos desses dias o mês tem. Meta = base + '+P(D.regras.meta*100)+'. Desafio da premiação = base + '+P(D.regras.desafio*100)+'. A meta só vale como oficial depois que a diretoria aprova. Enquanto a loja não tem meta aprovada aqui, vale a meta do Admin (Metas e premiação), que aparece na coluna Valendo.</p></div>';
+  let h='<div class="card"><span class="rot">Como a meta é sugerida</span><p class="sub" style="margin-top:6px">Base = média de cada dia da semana no <b>mesmo mês do ano passado</b> (ou no mês anterior, se não houver) × quantos desses dias o mês tem. Meta = base + '+P(D.regras.meta*100)+'. Desafio da premiação = base + '+P(D.regras.desafio*100)+'. A meta que vale é a do Admin (Metas e premiação), na coluna Valendo, e ela muda lá. O botão Aprovar daqui só aparece para loja que ainda não tem meta no Admin.</p></div>';
   h+='<div class="card"><span class="rot">Metas de '+nomeMes(D.mes)+'</span><div class="tab"><table><tr><th>Loja</th><th>Base usada</th><th class="n">Base</th><th class="n">Meta sugerida</th><th class="n">Desafio</th><th class="n">Valendo</th><th>Situação</th><th></th></tr>'
     +ls.map(u=>{ const L=D.lojas[u], s=L.sugerida, m=L.meta; if(!s&&!m) return '<tr><td>'+esc(u)+'</td><td colspan="7" class="sub">Sem histórico suficiente no Alpha.</td></tr>';
       const id='m_'+u.replace(/\W/g,'');
       return '<tr><td>'+esc(u)+'</td><td class="sub">'+esc(s?s.origem+' ('+nomeMes(s.mesBase)+')':m.origem)+'</td><td class="n">'+R(s?s.base:m.base)+'</td><td class="n">'+(s?R(s.meta):'—')+'</td><td class="n">'+(s?R(s.desafio):'—')+'</td><td class="n"><b>'+(m&&(m.aprovada||m.doPlacar)?R(m.meta):'—')+'</b></td>' // 14/12/2026: a meta que vale (aprovada aqui ou a do Admin)
        +'<td>'+(m&&m.aprovada?'<b class="verde">✔ aprovada '+R(m.meta)+'</b><br><span class="sub">'+esc(m.aprovadoEm)+'</span>':(m&&m.doPlacar?'<b class="verde">✔ do Admin</b><br><span class="sub">Metas e premiação</span>':'<span class="pill">sugerida</span>'))+'</td>'
-       +'<td style="white-space:nowrap"><input id="'+id+'" type="number" step="100" value="'+Math.round(m&&m.aprovada?m.meta:(s?s.meta:m.meta))+'" style="width:110px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--inner);color:var(--text);padding:0 8px"> '
-       +'<button class="btn prim" onclick="aprovar(\''+u.replace(/'/g,"\\'")+'\',\''+id+'\')">Aprovar</button>'+(m&&m.aprovada?' <button class="btn" onclick="aprovar(\''+u.replace(/'/g,"\\'")+'\',\''+id+'\',1)">Desfazer</button>':'')+'</td></tr>'; }).join('')
-    +'</table></div><p class="sub" style="margin-top:10px">Pode ajustar o valor antes de aprovar. O desafio acompanha a meta aprovada. A meta diária respeita o peso de cada dia da semana.</p></div>';
+       // 14/12/2026 (Robson): loja com meta do Admin não tem Aprovar aqui (apertar trocava a meta do Admin pela sugestão).
+       // Meta já aprovada aqui: só Desfazer, para voltar a valer a do Admin. Aprovar fica só para loja sem meta nenhuma.
+       +'<td style="white-space:nowrap">'+(m&&m.doPlacar&&!m.aprovada?'<span class="sub">Muda em Metas e premiação</span>'
+         :m&&m.aprovada?'<button class="btn" onclick="aprovar(\''+u.replace(/'/g,"\\'")+'\',\''+id+'\',1)">Desfazer</button>'
+         :'<input id="'+id+'" type="number" step="100" value="'+Math.round(s?s.meta:m.meta)+'" style="width:110px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--inner);color:var(--text);padding:0 8px"> '
+          +'<button class="btn prim" onclick="aprovar(\''+u.replace(/'/g,"\\'")+'\',\''+id+'\')">Aprovar</button>')+'</td></tr>'; }).join('')
+    +'</table></div><p class="sub" style="margin-top:10px">Para mudar a meta de uma loja, use Metas e premiação. O desafio acompanha a meta que vale. A meta diária respeita o peso de cada dia da semana.</p></div>';
   if(D.regras.missaoPct!=null) h+='<div class="card"><span class="rot">Missão de hoje — metas dos produtos, balcão e iFood</span><p class="sub" style="margin-top:6px">Meta de cada loja = média do <b>mesmo dia da semana nas últimas 4 semanas</b> + o % abaixo, arredondada para cima (mínimo '+D.regras.missaoMin+'). Vale para a rede toda, sem aprovar loja por loja. Buffets e fichas usam a meta oficial do placar.</p>'
     +'<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Aumento sobre a média:</span><input id="missaoPct" type="number" min="0" max="50" step="1" value="'+D.regras.missaoPct+'" style="width:80px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--inner);color:var(--text);padding:0 8px"> % <button class="btn prim" onclick="salvarMissaoPct()">Salvar</button></div></div>';
   return h;
 }
-async function aprovar(u,id,desfazer){ const L=D.lojas[u], s=L.sugerida||L.meta, v=Number(document.getElementById(id).value);
+async function aprovar(u,id,desfazer){ const L=D.lojas[u], s=L.sugerida||L.meta, el=document.getElementById(id), v=el?Number(el.value):0; // 14/12: no Desfazer não tem mais o campo
   if(!desfazer && !(v>0)) return alert('Digite o valor da meta.');
   if(!confirm((desfazer?'Desfazer a meta aprovada de ':'Aprovar a meta de ')+u+(desfazer?'':' em '+R(v))+'?')) return;
   try{ const j=await jsonp({action:'pnlMetaAprovar',chave:chave(),mes:D.mes,unidade:u,meta:desfazer?1:v,base:s.base,origem:s.origem||'',desfazer:desfazer?1:0},120000);
