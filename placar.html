@@ -1004,6 +1004,8 @@ function metaDiaMensal(mensal, dt){
   for(let d=1;d<=total;d++){ const w=new Date(a,m,d).getDay(); if(w===5||w===6) sexSab++; }
   const w=dt.getDay(); return (w===5||w===6)?(mensal/2)/sexSab:(mensal/2)/(total-sexSab);
 }
+// 14/12/2026 (Robson): meta de buffets/fichas de cada dia vem pronta do servidor (2026-12-14-a, peso do dia da semana); sem ela, a conta antiga
+function metaFBDia(cfg, dt){ cfg=cfg||{}; const n=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate(); if(Array.isArray(cfg.metaDias)&&cfg.metaDias.length===n){ const v=Number(cfg.metaDias[dt.getDate()-1]); if(isFinite(v)&&v>=0) return v; } return metaDiaMensal(cfg.mensal, dt); }
 let METAS_FAT={},METAS_AVAL={},PREMIO={semanaCompleto:200,semanaParcial:100,fdsCompleto:100,fdsParcial:50},unidadeAtual=null,fotoBase64=null;
 
 // Fotos de motoboys e tempos
@@ -1626,7 +1628,11 @@ function onPedidosIfoodInput(){
 }
 
 function metaMotoboysHoje(u){const m=METAS_MOTOBOYS[u];if(!m)return null;return isFds()?m.fds:m.semana;}
-function metaFat(u){const m=METAS_FAT[u]||FAT_DEF[u];if(!m)return 0;return isFds()?m.fds:m.semana;}
+// 14/12/2026 (Robson): meta de faturamento de cada dia vem pronta do servidor (2026-12-14-a, peso do dia da semana: segunda mais fraca, sábado o pico); sem ela, seg–qui / sex–dom como antes
+let METAS_FAT_DIA={};
+function temDiasFat(u, dt){ const x=METAS_FAT_DIA[u]; dt=dt||dataTurno(); return !!(x&&Array.isArray(x.dias)&&x.dias.length===new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate()); }
+function metaFatDoDia(u, dt){ if(temDiasFat(u,dt)){ const x=METAS_FAT_DIA[u], v=Number(x.dias[dt.getDate()-1]), s=x.dias.reduce((t,y)=>t+(Number(y)||0),0); if(v>0) return Number(x.mensal)>0&&s>0 ? v*Number(x.mensal)/s : v; } /* ajusta o arredondamento para o mês somar o total exato */ const m=METAS_FAT[u]||FAT_DEF[u]; if(!m) return 0; const w=dt.getDay(); return (w===0||w===5||w===6)?(m.fds||0):(m.semana||0); }
+function metaFat(u){ if(!u) return 0; return Math.round(metaFatDoDia(u, dataTurno())); }
 function hash(s){let h=0;for(let i=0;i<s.length;i++)h=(Math.imul(31,h)+s.charCodeAt(i))|0;return String(h);}
 
 async function carregarMetas(){
@@ -1634,6 +1640,7 @@ async function carregarMetas(){
     const r=await fetch(SCRIPT_URL+'?action=getMetas&t='+Date.now(),{cache:'no-store'});
     const d=await r.json();
     METAS_FAT=d.metasFat||FAT_DEF;
+    METAS_FAT_DIA=(d.metasFatDia&&typeof d.metasFatDia==='object')?d.metasFatDia:{}; // 14/12/2026
     METAS_AVAL=d.metasAval||AVAL_DEF;
     if(d.premio&&typeof d.premio==='object') PREMIO=d.premio;
     else if(typeof d.premio==='number') PREMIO={semanaCompleto:d.premio,semanaParcial:d.premio/2,fdsCompleto:d.premio/2,fdsParcial:d.premio/4};
@@ -1644,6 +1651,7 @@ async function carregarMetas(){
   }
   catch(e){
     METAS_FAT=JSON.parse(JSON.stringify(FAT_DEF));
+    METAS_FAT_DIA={};
     METAS_AVAL=JSON.parse(JSON.stringify(AVAL_DEF));
   }
   if(unidadeAtual && typeof atualizarMetas==='function') atualizarMetas();
@@ -2217,12 +2225,17 @@ function mmBloco(el, nome, tipo, metaDoDia, acumOntem, real, divisao){
     const k = metaRestante>0 ? falta/metaRestante : 0;
     const porDia = falta/diasDepois;
     let detalhe='';
-    if(divisao){ // quanto por dia em cada grupo de dias (ex.: Dom a Qui / Sex e Sáb)
+    if(divisao==='dias'){ // 14/12/2026: meta pelo peso do dia da semana: quanto precisa em cada um dos próximos dias
+      const nomes=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'], partes=[];
+      for(let j=(temHoje?dia+1:dia);j<=total&&partes.length<7;j++){ const v=md(j); if(v>0) partes.push(nomes[new Date(ano,mes,j).getDay()]+' '+mmFmt(v*k,tipo)); }
+      if(partes.length) detalhe=`<br><span style="font-size:0.82rem;font-weight:600">Próximos dias: ${partes.join(' · ')}</span>`;
+    }
+    else if(Array.isArray(divisao)){ // quanto por dia em cada grupo de dias (ex.: Dom a Qui / Sex e Sáb)
       const ex=w=>{ for(let k=(temHoje?dia+1:dia);k<=total;k++){ const dd=new Date(ano,mes,k); const ws=dd.getDay(); if((w===5)?(ws===5||ws===6):!(ws===5||ws===6)) return md(k); } return 0; };
       const partes=divisao.map(([rot,w])=>{ const v=ex(w); return v?rot+': '+mmFmt(v*k,tipo)+' por dia':''; }).filter(Boolean);
       if(partes.length) detalhe=`<br><span style="font-size:0.82rem;font-weight:600">${partes.join(' · ')}</span>`;
     }
-    if(tipo==='R$' && METAS_FAT[unidadeAtual]){ const m=METAS_FAT[unidadeAtual]||FAT_DEF[unidadeAtual]; if(m&&m.semana!==m.fds) detalhe=`<br><span style="font-size:0.82rem;font-weight:600">Seg a Qui: ${mmFmt(m.semana*k,tipo)} por dia · Sex a Dom: ${mmFmt(m.fds*k,tipo)} por dia</span>`; }
+    if(tipo==='R$' && divisao!=='dias' && METAS_FAT[unidadeAtual]){ const m=METAS_FAT[unidadeAtual]||FAT_DEF[unidadeAtual]; if(m&&m.semana!==m.fds) detalhe=`<br><span style="font-size:0.82rem;font-weight:600">Seg a Qui: ${mmFmt(m.semana*k,tipo)} por dia · Sex a Dom: ${mmFmt(m.fds*k,tipo)} por dia</span>`; }
     h+=`<div class="mm-dia" style="color:${cls==='ok'?'var(--green)':cls==='av'?'#FFD000':'#ff6b6b'}">👉 Você precisa fazer ${tipo==='R$'?'em média ':''}<span style="font-size:1.15rem">${mmFmt(porDia,tipo)} por dia</span> nos ${diasDepois} dia${diasDepois>1?'s':''} que ${temHoje?'restam':'restam (contando hoje)'}${detalhe}</div>`;
   }
   // 26/11/2026: uma linha só; o detalhe (quanto falta, quanto por dia) abre no toque
@@ -2243,14 +2256,14 @@ function renderMetaMes(){
   const mf=METAS_FAT[unidadeAtual]||FAT_DEF[unidadeAtual], ma=METAS_AVAL[unidadeAtual]||AVAL_DEF[unidadeAtual]||{};
   if(A===null){ ['mm_fat','mm_google','mm_ifood','mm_chamados','mm_cancel','mm_pedidosIfood'].forEach(id=>{ if(g(id)) g(id).style.display='none'; }); }
   else {
-    if(g('mm_fat')&&mf) mmBloco(g('mm_fat'),'faturamento','R$',dt=>fdsData(dt)?(mf.fds||0):(mf.semana||0),A.faturamento||0,vazio('fat')?null:valFat());
+    if(g('mm_fat')&&mf) mmBloco(g('mm_fat'),'faturamento','R$',dt=>metaFatDoDia(unidadeAtual,dt),A.faturamento||0,vazio('fat')?null:valFat(),temDiasFat(unidadeAtual)?'dias':undefined);
     if(g('mm_google')&&ma.google) mmBloco(g('mm_google'),'Google','avaliações',()=>ma.google,A.google||0,vazio('google')?null:ival('google'));
     if(g('mm_ifood')&&ma.ifood) mmBloco(g('mm_ifood'),'iFood','avaliações',()=>ma.ifood,A.ifood||0,vazio('ifood')?null:ival('ifood'));
     if(temFliperBuffet(unidadeAtual)){
       const mf=(METAS_FICHAS[unidadeAtual]||{}).mensal, mb=(METAS_BUFFET[unidadeAtual]||{}).mensal;
       const split=[['Dom a Qui',0],['Sex e Sáb',5]];
-      if(g('mm_fichas')){ if(mf) mmBloco(g('mm_fichas'),'fichas','fichas',dt=>dt<FLIPER_BUFFET_INICIO?0:metaDiaMensal(mf,dt),A.fichas||0,vazio('fichas')?null:ival('fichas'),split); else g('mm_fichas').style.display='none'; }
-      if(g('mm_buffets')){ if(mb) mmBloco(g('mm_buffets'),'buffets','buffets',dt=>dt<FLIPER_BUFFET_INICIO?0:metaDiaMensal(mb,dt),A.buffets||0,vazio('buffets')?null:ival('buffets'),split); else g('mm_buffets').style.display='none'; }
+      if(g('mm_fichas')){ if(mf) mmBloco(g('mm_fichas'),'fichas','fichas',dt=>dt<FLIPER_BUFFET_INICIO?0:metaFBDia(METAS_FICHAS[unidadeAtual],dt),A.fichas||0,vazio('fichas')?null:ival('fichas'),(METAS_FICHAS[unidadeAtual]||{}).metaDias?'dias':split); else g('mm_fichas').style.display='none'; }
+      if(g('mm_buffets')){ if(mb) mmBloco(g('mm_buffets'),'buffets','buffets',dt=>dt<FLIPER_BUFFET_INICIO?0:metaFBDia(METAS_BUFFET[unidadeAtual],dt),A.buffets||0,vazio('buffets')?null:ival('buffets'),(METAS_BUFFET[unidadeAtual]||{}).metaDias?'dias':split); else g('mm_buffets').style.display='none'; }
     }
     if(g('mm_chamados')) mmZero(g('mm_chamados'),'chamados',A.chamados||0,vazio('chamados')?0:ival('chamados'));
     if(g('mm_cancel')) mmZero(g('mm_cancel'),'cancelamentos',A.cancelamentos||0,vazio('cancel')?0:ival('cancel'));
@@ -3763,7 +3776,7 @@ function atualizarMetas(){
   const fb=temFliperBuffet(unidadeAtual), hojeT=dataTurno();
   [['cardFichas','metaFichasDisplay',METAS_FICHAS],['cardBuffets','metaBuffetsDisplay',METAS_BUFFET]].forEach(([c,m,metas])=>{
     const card=document.getElementById(c); if(!card) return; card.style.display=fb?'flex':'none';
-    const cfg=metas[unidadeAtual]||{}, mensal=cfg.mensal, md=metaDiaMensal(mensal,hojeT);
+    const cfg=metas[unidadeAtual]||{}, mensal=cfg.mensal, md=metaFBDia(cfg,hojeT); // 14/12/2026: peso do dia da semana (servidor)
     // a partir de dezembro: meta = vendido no mês passado +3%; desafio = +5%
     document.getElementById(m).textContent=mensal?`Meta de hoje: ${Math.round(md)} · Meta do mês: ${Number(mensal).toLocaleString('pt-BR')}`+(cfg.desafio?` · 🏆 Desafio: ${Number(cfg.desafio).toLocaleString('pt-BR')}`:''):'Sem meta definida';
   });
@@ -5555,7 +5568,7 @@ async function registrar(){
   if(temFliperBuffet(unidadeAtual)){
     const dtH=dataTurno(), altos=[];
     [['buffets',(METAS_BUFFET[unidadeAtual]||{}).mensal,'buffets vendidos','Some cada buffet (inteiro ou meia) como 1 — é QUANTIDADE, não valor em R$'],['fichas',(METAS_FICHAS[unidadeAtual]||{}).mensal,'fichas de fliperama','Combo = 1, avulsa = 1 — é QUANTIDADE, não valor em R$']].forEach(([id,mensal,nome,dica])=>{
-      const md=mensal&&dtH>=FLIPER_BUFFET_INICIO?metaDiaMensal(mensal,dtH):0, v=ival(id);
+      const md=mensal&&dtH>=FLIPER_BUFFET_INICIO?metaFBDia(id==='buffets'?METAS_BUFFET[unidadeAtual]:METAS_FICHAS[unidadeAtual],dtH):0, v=ival(id);
       // sem meta: compara com a média da loja no mês (até ontem)
       const A=MES_ATE_ONTEM||{}, media=A.dias>=3&&A[id]>0?A[id]/A.dias:0;
       if(md>0 && v>md*3) altos.push('• '+v+' '+nome+' (a meta do dia é '+Math.round(md)+'). '+dica+'.');
