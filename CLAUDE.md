@@ -59,6 +59,8 @@ dashboards e escala de funcionários das 11 unidades. Leia este arquivo inteiro 
 
 11. **Nome do cargo:** o gerente regional (Marco) é chamado de **GDI** em todas as telas e mensagens (pedido do Robson em 02/11/2026). Os nomes técnicos (`regional.html`, `/regional`, `regPend*`, `__regional__`) continuam iguais.
 
+15. **Teste dos dois celulares (Robson, 15/12/2026):** tudo o que o placar guarda do dia (tempos, Start Dina, motoboys, falta, e qualquer card novo) tem que aparecer como feito quando o gerente abre o placar em OUTRO celular ou navegador. O placar busca no servidor ao abrir (`tempoSincServidor`, via `getCallCenter`). Toda mudança que guarde algo do dia passa no `teste_placar_dois_celulares.js` (backend, roda toda segunda no teste geral) antes de ir ao ar; card novo entra nesse teste.
+
 ## Visual novo (aprovado pelo Robson em 06/11/2026)
 
 Visual "futurista" (quadro https://claude.ai/artifact/Xy9maWdHq1P9JLDkz39nmS, proposta A), aplicado tela por tela: **Admin ✔, agenda ✔, regional ✔, nutricionista ✔ e senha da gestão (`gestao-guard.js?v=4`, logo + tema) ✔ em 06/11; placar ✔ no ar em 08/11 às 4h05 (versao.json 2026-11-08-1).** Depois: escala, painel de escalas, dashboards, call center.
