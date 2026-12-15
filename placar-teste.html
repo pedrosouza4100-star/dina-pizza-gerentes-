@@ -1935,7 +1935,7 @@ function iniciarApp(u){
     if(cardTempo) cardTempo.style.display='flex';
   }
   carregarStartDinaLocal();
-  if(temLoja(u)){carregarTempoLocal();renderTempoRegistros();}
+  if(temLoja(u)){carregarTempoLocal();renderTempoRegistros();tempoSincServidor();}
   inicializarFaltaProduto();
   verificarCumprimento();
   carregarPendenciasChecklist();
@@ -3892,6 +3892,28 @@ function carregarTempoLocal(){
   const t=localStorage.getItem(chaveHoje('tempo'));
   if(t){try{tempoRegistros=JSON.parse(t);}catch(e){tempoRegistros=[];}}
   else tempoRegistros=[];
+}
+// 14/12/2026 (Robson): o tempo registrado em outro celular ou navegador aparecia como "NÃO feito".
+// Ao abrir, pergunta ao servidor (getCallCenter, o mesmo do painel do call center) quais tempos a loja já registrou hoje
+// e completa a lista do aparelho. Só acrescenta; nunca apaga o que o aparelho tem. No modo teste também mostra (só lê; regra 13).
+async function tempoSincServidor(){
+  if(!unidadeAtual) return;
+  const u=unidadeAtual;
+  try{
+    const r=await chkJsonp({action:'getCallCenter'},15000);
+    if(u!==unidadeAtual||!r||!Array.isArray(r.dados)) return;
+    const d=r.dados.find(x=>x&&x.unidade===u); if(!d||!Array.isArray(d.temposEntrega)) return;
+    let mudou=0;
+    d.temposEntrega.forEach((t,i)=>{
+      const idx=(Number(t.registro)||(i+1))-1; if(idx<0||idx>2||tempoRegDe(idx)) return;
+      tempoRegistros.push({app:Number(t.app)||0, ifood:Number(t.ifood)||0, horario:String(t.horario||t.hora||'').slice(0,5), idx, just:t.justificativa||''}); mudou++;
+    });
+    if(!mudou) return;
+    tempoRegistros.sort((a,b)=>a.idx-b.idx);
+    localStorage.setItem(chaveHoje('tempo'), JSON.stringify(tempoRegistros.map(r=>({app:r.app,ifood:r.ifood,horario:r.horario,idx:r.idx,just:r.just||''}))));
+    renderTempoRegistros(); if(typeof avaliar==='function') avaliar(); if(typeof verificarBotaoRegistrar==='function') verificarBotaoRegistrar();
+    try{ logProva('TEMPO_VEIO_DO_SERVIDOR', mudou+' registro(s)'); }catch(e){}
+  }catch(e){}
 }
 
 function setStatus(cId,tId,cls,lbl){
