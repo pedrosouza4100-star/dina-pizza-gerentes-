@@ -130,6 +130,8 @@ function jsonp(params){ return new Promise((res,rej)=>{ const cb='vgCb_'+Date.no
   window[cb]=j=>{ clearTimeout(t); delete window[cb]; s.remove(); res(j); }; s.onerror=()=>{ clearTimeout(t); delete window[cb]; rej(new Error('rede')); };
   s.src=SCRIPT_URL+'?'+new URLSearchParams(Object.assign(params,{callback:cb,t:Date.now()})).toString(); document.head.appendChild(s); }); }
 let CHAVE=ls('vg_chave'), D=null, ABA=Q.get('folgas')?'fol':'ped', QLOJA='', FG=null, FGMES='', FGLOJA=Q.get('loja')||'', FGED=null;
+// 15/12/2026 (Robson): a RH e a Rosi veem as escalas que os gerentes montam (painel de escalas, só leitura), com a mesma senha
+function abrirEscalas(){ try{ sessionStorage.setItem('esc_painel',CHAVE); }catch(e){} location.href='painel_escalas.html?v='+Date.now(); }
 async function entrar(){ const s=document.getElementById('lgSenha').value.trim(); if(!s) return; CHAVE=hash(s); const ok=await carregar(true); if(ok) try{ localStorage.setItem('vg_chave',CHAVE); }catch(e){} }
 function sair(){ try{ localStorage.removeItem('vg_chave'); }catch(e){} CHAVE=''; location.reload(); }
 async function carregar(prim){
@@ -146,7 +148,7 @@ function render(){
   const vez=D.pedidos.filter(minhaVez), antigas=D.vagas.filter(v=>v.antiga&&!v.revisada);
   const abas=[['ped','📋 Pedidos',vez.length],['vag','📢 Vagas abertas',D.podeRevisar?antigas.length:0]]; if(D.podeQuadro) abas.push(['qua','👥 Quadro das lojas',0]);
   if(FG) abas.push(['fol','📅 Folgas dos gerentes',FG.pode?FG.trocas.filter(t=>t.situacao==='pedido').length:0]);
-  document.getElementById('abas').innerHTML=abas.map(([k,t,n])=>'<button class="aba'+(ABA===k?' on':'')+'" onclick="ABA=\''+k+'\';render()">'+t+(n?'<span class="n">'+n+'</span>':'')+'</button>').join('');
+  document.getElementById('abas').innerHTML=abas.map(([k,t,n])=>'<button class="aba'+(ABA===k?' on':'')+'" onclick="ABA=\''+k+'\';render()">'+t+(n?'<span class="n">'+n+'</span>':'')+'</button>').join('')+(D.podeQuadro?'<button class="aba" onclick="abrirEscalas()">🗓️ Escalas das lojas</button>':'');
   ['ped','vag','qua','fol'].forEach(k=>document.getElementById('s-'+k).style.display=ABA===k?'':'none');
   renderPedidos(vez); renderVagas(antigas); if(D.podeQuadro) renderQuadro(); if(FG) renderFolgas();
 }

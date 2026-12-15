@@ -106,6 +106,7 @@
 <script>
 let semana=eSegundaDe(new Date()), senha='', resumo=[];
 
+function escHash(t){let h=0;for(let i=0;i<t.length;i++)h=(Math.imul(31,h)+t.charCodeAt(i))|0;return String(h);}
 function lerSS(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } }
 function gravarSS(k,v){ try{ v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v); }catch(e){} }
 
@@ -120,7 +121,9 @@ async function entrar(){
   const err=document.getElementById('loginErro');
   err.textContent='Conferindo...';
   try{
-    const r=await eJsonp({action:'escalaResumo',semana,senha});
+    let r=await eJsonp({action:'escalaResumo',semana,senha});
+    // 15/12/2026: a senha digitada da RH/Rosi/Admin vale pelo código (hash), igual às outras telas
+    if(!r.ok && !window._auto && senha){ const hs=escHash(senha); const r2=await eJsonp({action:'escalaResumo',semana,senha:hs}); if(r2.ok){ r=r2; senha=hs; } }
     if(!r.ok){ if(window._auto){ window._auto=false; document.getElementById('senha').value=''; err.textContent=''; return; } err.textContent=r.erro||'Erro'; gravarSS('esc_painel',null); return; }
     gravarSS('esc_painel',senha);
     document.getElementById('telaLogin').style.display='none';
