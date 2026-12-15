@@ -1935,8 +1935,9 @@ function iniciarApp(u){
     if(cardTempo) cardTempo.style.display='flex';
   }
   carregarStartDinaLocal();
-  if(temLoja(u)){carregarTempoLocal();renderTempoRegistros();tempoSincServidor();}
+  if(temLoja(u)){carregarTempoLocal();renderTempoRegistros();}
   inicializarFaltaProduto();
+  tempoSincServidor(); // 15/12/2026: tempos, Start Dina, motoboys e falta feitos em outro celular (todas as lojas)
   verificarCumprimento();
   carregarPendenciasChecklist();
   REG_PEND=[]; REG_PEND_FOTO={}; carregarRegPend();
@@ -3893,7 +3894,7 @@ function carregarTempoLocal(){
   if(t){try{tempoRegistros=JSON.parse(t);}catch(e){tempoRegistros=[];}}
   else tempoRegistros=[];
 }
-// 14/12/2026 (Robson): o tempo registrado em outro celular ou navegador aparecia como "NÃO feito".
+// 14/12/2026 (Robson): o tempo registrado em outro celular ou navegador aparecia como "NÃO feito" (15/12: também Start Dina, motoboys e falta de produto).
 // Ao abrir, pergunta ao servidor (getCallCenter, o mesmo do painel do call center) quais tempos a loja já registrou hoje
 // e completa a lista do aparelho. Só acrescenta; nunca apaga o que o aparelho tem. No modo teste também mostra (só lê; regra 13).
 async function tempoSincServidor(){
@@ -3908,6 +3909,17 @@ async function tempoSincServidor(){
       const idx=(Number(t.registro)||(i+1))-1; if(idx<0||idx>2||tempoRegDe(idx)) return;
       tempoRegistros.push({app:Number(t.app)||0, ifood:Number(t.ifood)||0, horario:String(t.horario||t.hora||'').slice(0,5), idx, just:t.justificativa||''}); mudou++;
     });
+    // 15/12/2026: Start Dina, motoboys e falta de produto tinham o mesmo problema (só ficavam no aparelho onde foram salvos)
+    const outros=[];
+    if(d.startDina && localStorage.getItem(chaveHoje('startdina_salvo'))!=='1'){ localStorage.setItem(chaveHoje('startdina_salvo'),'1'); outros.push('startdina'); }
+    if(d.motoboysInformado && localStorage.getItem(chaveHoje('motoboys_salvo'))!=='1' && Number(d.motoboys)>0){ localStorage.setItem(chaveHoje('motoboys_salvo'),'1'); localStorage.setItem(chaveHoje('motoboys_qtd'),String(Number(d.motoboys))); outros.push('motoboys'); }
+    if(outros.length && typeof carregarStartDinaLocal==='function') carregarStartDinaLocal();
+    const fp=d.faltaProduto;
+    if(fp && (fp.status==='sim'||fp.status==='nao') && !localStorage.getItem(chaveHoje('falta'))){
+      const obj={status:fp.status, descricao:fp.descricao||''}; localStorage.setItem(chaveHoje('falta'),JSON.stringify(obj));
+      if(typeof mostrarFaltaRegistrada==='function') mostrarFaltaRegistrada(obj); outros.push('falta');
+    }
+    if(outros.length){ try{ logProva('DIA_VEIO_DO_SERVIDOR', outros.join(',')); }catch(e){} if(typeof avaliar==='function') avaliar(); if(typeof verificarBotaoRegistrar==='function') verificarBotaoRegistrar(); }
     if(!mudou) return;
     tempoRegistros.sort((a,b)=>a.idx-b.idx);
     localStorage.setItem(chaveHoje('tempo'), JSON.stringify(tempoRegistros.map(r=>({app:r.app,ifood:r.ifood,horario:r.horario,idx:r.idx,just:r.just||''}))));
@@ -5501,7 +5513,7 @@ async function registrar(){
     pedidosConfirmadosIfood:temLoja(unidadeAtual)?ival('pedidosIfood'):null,
     motoboys:ival('motoboys'),metaMotoboys:metaMotoboysHoje(unidadeAtual)||0,
     fotoMotoboys:fotoMotoEnvio,
-    startDina:fotoBase64?1:0,fotoStartDina:fotoEnvio,
+    startDina:(fotoBase64||startDinaSalvo)?1:0, // 15/12/2026: Start salvo em outro celular (sem a foto aqui) continua valendofotoStartDina:fotoEnvio,
     pautaStartDina:document.getElementById('pautaStartDina').value,
     tempoEntrega:tempoRegistros,
     faltaProduto:faltaObj,
