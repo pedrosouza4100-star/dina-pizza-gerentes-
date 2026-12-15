@@ -909,7 +909,7 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
     <!-- Checklist de fechamento: último passo antes de enviar -->
     <div class="card card-full" id="cardChkFechamento">
       <div class="card-label">🌙 Checklist de Fechamento da Unidade</div>
-      <div class="card-meta">Último passo antes de enviar o placar</div>
+      <div class="card-meta">Depois dele, toque em <b>🔴 Registrar Placar</b>, lá embaixo, para enviar</div>
       <div id="chkFechInfo" style="font-size:0.82rem;color:var(--muted);margin-top:4px"></div>
       <button class="camera-btn" id="btnChkFech" onclick="abrirChecklistForm('fechamento')" style="margin-top:8px">📋 Preencher checklist de fechamento</button>
       <span class="tag" id="chkFechTag"></span>
@@ -3771,7 +3771,7 @@ async function _salvarChecklist(){
     if(pSalva) setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 FORA DO HORÁRIO', `⚠️ O horário ${chkpDo(pSalva)} <b style="color:#FFD000">${escChk(pSalva.nome)}</b> acabou às <b>${chkpH(pSalva.fim)}</b> e você salvou às <b>${r.atraso.hora}</b>. Este atraso ficou <b>registrado</b>.<br><br>`+(r.atraso.bloqueia?`<span style="color:#ff6b6b;font-weight:800">O SEU PLACAR ESTÁ BLOQUEADO A PARTIR DE AMANHÃ${r.atraso.bloqueiaEm?' ('+r.atraso.bloqueiaEm+')':''} e só volta a funcionar quando o administrador liberar.</span>`:`<span style="color:#ff6b6b;font-weight:800">Se os atrasos continuarem, o seu PLACAR SERÁ BLOQUEADO no dia seguinte.</span>`)+'<br><br><b>Respeite os horários do preenchimento do placar.</b>', 'Entendi', null), 1600);
     else setTimeout(()=>chkMostrarAviso(r.atraso.bloqueia?'🔒 PLACAR BLOQUEADO AMANHÃ':'🚨 CHECKLIST FORA DO HORÁRIO', chkTextoAtraso(r.atraso.n, r.atraso.hora, true, r.atraso.bloqueiaEm, 'checklist de abertura', !!r.atraso.bloqueia), 'Entendi', null), 1600);
   }
-  setTimeout(()=>{ fecharChecklistForm(); carregarStatusChecklist(); carregarChkAbertos(); if(turno==='abertura'){ const c=document.getElementById('cardStartDina'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'}); } },1500);
+  setTimeout(()=>{ fecharChecklistForm(); carregarStatusChecklist(); carregarChkAbertos(); if(turno==='abertura'){ const c=document.getElementById('cardStartDina'); if(c) c.scrollIntoView({behavior:'smooth',block:'start'}); } else chkFechLevarAoEnvio(); },1500);
   return true;
 }
 
@@ -4245,6 +4245,22 @@ function validarFaturamento(){
 }
 
 window._tsInicioPlacar=Date.now();
+// 15/12/2026: depois do checklist de fechamento o gerente achava que tinha terminado ("último passo") e não enviava
+// (São José 06/12, Fazenda 14/12). Agora a tela leva até o botão de enviar, pisca e avisa.
+function chkFechLevarAoEnvio(){
+  try{
+    verificarBotaoRegistrar();
+    const btn=document.getElementById('saveBtn'); if(!btn) return;
+    const pronto=!btn.disabled;
+    let av=document.getElementById('chkFechEnviarAviso');
+    if(!av){ av=document.createElement('div'); av.id='chkFechEnviarAviso'; av.setAttribute('role','alert'); av.style.cssText='background:rgba(46,204,113,0.14);border:1px solid #2ecc71;border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:0.9rem;line-height:1.4;color:var(--text)'; btn.parentNode.insertBefore(av,btn); }
+    av.innerHTML=pronto?'✅ <b>Checklist de fechamento salvo.</b><br>Falta só <b>enviar</b>: toque em <b>🔴 Registrar Placar</b> aqui embaixo.':'✅ <b>Checklist de fechamento salvo.</b><br>Termine o que ainda falta (lista acima) e toque em <b>🔴 Registrar Placar</b>.';
+    av.style.display='block';
+    btn.scrollIntoView({behavior:'smooth',block:'center'});
+    btn.classList.remove('falta-pisca'); void btn.offsetWidth; btn.classList.add('falta-pisca'); setTimeout(()=>btn.classList.remove('falta-pisca'),2600);
+    if(typeof logProva==='function') logProva('LEVOU_AO_ENVIO',pronto?'pronto para enviar':'ainda falta algo');
+  }catch(e){}
+}
 function verificarBotaoRegistrar(){
   try{ setTimeout(cxAtualizar,0); }catch(e){}
   try{ alpcEstado(); }catch(e){}
@@ -4295,7 +4311,7 @@ function verificarBotaoRegistrar(){
   if(HF_ATIVO && HF && HF.compraAtrasada) faltando.push('🧾 Compra de hortifrúti de '+HF.compraAtrasada.diaBr+' (pendente)');
   if(TRC && TRC.ativo && TRC.estado!=='fechado') faltando.push('🔒 Trancar sorvete e refrigerante (foto)');
   if(CHKP.on&&!chkpTodas()) faltando.push('🌅 Checklist de abertura: '+CHKP.sit.partes.filter(p=>!CHKP.feitas[p.id]).map(p=>p.nome).join(', ')); // checklist em partes
-  if(!chkFechamentoFeito) faltando.push('🌙 Checklist de fechamento (último passo)');
+  if(!chkFechamentoFeito) faltando.push('🌙 Checklist de fechamento (depois dele, Registrar Placar)');
 
   if(faltando.length>0){
     const _chaveTrav=faltando.join(',');
@@ -5636,6 +5652,7 @@ async function registrar(){
     return;
   }
   if(!chkFechamentoFeito){
+    logProva('ENVIO_SEM_CHECKLIST','checklist de fechamento não feito'); // 15/12/2026: antes saía sem registro (Água Verde 10/12)
     alert('⚠️ Você precisa preencher o Checklist de Fechamento antes de registrar o placar.\n\nEle fica logo acima do botão de enviar: "🌙 Checklist de Fechamento da Unidade".');
     const c=document.getElementById('cardChkFechamento'); if(c) c.scrollIntoView({behavior:'smooth',block:'center'});
     return;
@@ -5738,6 +5755,7 @@ async function registrar(){
     fechGuardar();
     try{ const h=new Date(); localStorage.setItem(chaveHoje('enviado_em'),String(h.getHours()).padStart(2,'0')+':'+String(h.getMinutes()).padStart(2,'0')); }catch(e){}
     showMsg('savedMsg');
+    { const av=document.getElementById('chkFechEnviarAviso'); if(av) av.style.display='none'; }
 
     // Mostra mensagem imediata baseada no pctMeta local
     mostrarMsgEscaladaImediata(pctMetaLocal, batidas, metas.length);
