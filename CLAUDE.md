@@ -111,8 +111,8 @@ Expressa, Fazenda Rio Grande, Colombo, Araucária.
 
 ## Escalas — regras de negócio
 
-- Regra por data: até 16/12/2026, 44 h e 1 folga; de 17/12/2026, 42 h (a convenção autoriza 8h24) e 2 folgas, com no máximo 5 dias seguidos;
-  de 17/12/2027, 40 h (EC 141/2026).
+- Regra por data: até 16/12/2026, 44 h e 1 folga; de 17/12/2026, 42 h (a convenção autoriza 8h24) e 2 folgas, com no máximo 6 dias seguidos (acordo da Abrasel, Robson 15/12/2026);
+  de 17/12/2027, 40 h (EC 141/2026). Loja fechada em 24/12 e 31/12 conta como folga da semana; em 25/12 e 01/01 (feriado) não conta (`eFechadoFeriado`).
 - Preferências da unidade (salvas junto dos turnos em `Escala_Unidades`): **intervalo de refeição de 30 min (convenção)**,
   **1 domingo de folga por mês para cada colaborador**, dias em que pode haver folga (padrão SEG a QUI), mínimo por setor.
 - Também confere: 11 h entre jornadas, até 2 h extras por dia e hora noturna de 52min30.

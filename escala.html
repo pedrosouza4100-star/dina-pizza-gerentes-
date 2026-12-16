@@ -273,7 +273,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="escala-core.js?v=5"></script>
+<script src="escala-core.js?v=6"></script>
 <script>
 const S = {
   unidade:null, gerente:'', semana:null, regra:'atual', regraManual:false,
@@ -508,7 +508,7 @@ function abrirDia(pid,dia){
   const rh=rhDia(pid,dia);
   if(rh){ toast('🔒 '+(rh==='folga'?'Folga lançada':rh==='ferias'?'Férias lançadas':'Atestado lançado')+' pela RH. Para trocar, peça no placar.','err',4000); return; }
   const atual=(S.grade[pid]||[])[dia];
-  if(atual&&atual.t==='fechado'){ toast('🎄 Loja fechada neste dia (fim de ano): conta como uma das folgas da semana.','ok',4500); return; }
+  if(atual&&atual.t==='fechado'){ toast(eFechadoFeriado(eSomarDias(S.semana,dia))?'🎄 Feriado, loja fechada: não conta como folga da semana.':'🎄 Loja fechada neste dia (fim de ano): conta como uma das folgas da semana.','ok',4500); return; }
   D={ pid, dia, t: atual&&atual.t ? atual.t : 'trab', p: atual&&atual.p ? JSON.parse(JSON.stringify(atual.p)) : [['','']], rep:new Set([dia]), soTrab: rh==='' };
   if(D.soTrab) D.t='trab';
   if(!D.p.length) D.p=[['','']];

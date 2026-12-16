@@ -22,13 +22,13 @@ const ESCALA_REGRAS = {
   },
   transicao: {
     id: 'transicao', nome: 'Nova regra · 42 h', curto: '42 h · 2 folgas',
-    semanal: 42, diaria: 8.4, folgasMin: 2, maxSeguidos: 5,
-    descricao: 'A partir de 17/12/2026 (EC 141/2026, com convenção que autoriza 8h24): 42 h por semana, 2 folgas, no máximo 5 dias seguidos.'
+    semanal: 42, diaria: 8.4, folgasMin: 2, maxSeguidos: 6,
+    descricao: 'A partir de 17/12/2026 (EC 141/2026, com convenção que autoriza 8h24): 42 h por semana, 2 folgas, no máximo 6 dias seguidos.'
   },
   final: {
     id: 'final', nome: 'Nova regra · 40 h', curto: '40 h · 2 folgas',
-    semanal: 40, diaria: 8, folgasMin: 2, maxSeguidos: 5,
-    descricao: 'A partir de 17/12/2027 (EC 141/2026): 40 h por semana, 8 h por dia, 2 folgas, no máximo 5 dias seguidos.'
+    semanal: 40, diaria: 8, folgasMin: 2, maxSeguidos: 6,
+    descricao: 'A partir de 17/12/2027 (EC 141/2026): 40 h por semana, 8 h por dia, 2 folgas, no máximo 6 dias seguidos.'
   }
 };
 const DATA_TRANSICAO = '2026-12-17';
@@ -41,9 +41,12 @@ const TURNOS_PADRAO = [
 ];
 
 // Fim de ano (Robson, 24/11/2026): lojas FECHADAS — 24/12 à noite, 25/12 de dia, 31/12 e 01/01 o dia todo.
-// Quem é desse turno fica com "Loja fechada": conta como UMA DAS FOLGAS da semana (Robson, 25/11/2026; antes era folga extra).
+// Quem é desse turno fica com "Loja fechada": 24/12 e 31/12 contam como UMA DAS FOLGAS da semana (Robson, 25/11/2026).
+// 25/12 e 01/01 são feriados: loja fechada NÃO conta como folga da semana (Robson, 15/12/2026, acordo da Abrasel).
 // Turno do dia = começa antes das 15h; da noite = começa às 15h ou depois; dobra (dia e noite) fecha nos dois.
 const ESCALA_FECHAMENTOS = { '12-24': 'noite', '12-25': 'dia', '12-31': 'todos', '01-01': 'todos' };
+const ESCALA_FECHADO_FERIADO = ['12-25','01-01'];
+function eFechadoFeriado(chave){ return ESCALA_FECHADO_FERIADO.indexOf(String(chave||'').slice(5,10))>=0; }
 function eFechamentoDia(chave){ return ESCALA_FECHAMENTOS[String(chave||'').slice(5,10)]||''; }
 function eTurnoParte(ps){ ps=(ps||[]).filter(x=>x&&x[0]); const d=ps.some(x=>x[0]<'15:00'), n=ps.some(x=>x[0]>='15:00'); return d&&n?'dobra':(n?'noite':'dia'); }
 function eFechadoPara(chave, parte){ const f=eFechamentoDia(chave); if(!f) return false; return f==='todos'||parte==='dobra'||f===parte; }
@@ -195,10 +198,12 @@ function eCalcPessoa(pessoa, cells, prev, regra, semana){
 
   if(cont.vazio>0) avisos.push({msg:cont.vazio+(cont.vazio>1?' dias':' dia')+' sem definir',dia:null,vazio:true});
 
+  // loja fechada (fim de ano) conta como folga da semana, menos no feriado (25/12 e 01/01)
+  const fechFeriado=semana?cells.filter((c,i)=>c&&c.t==='fechado'&&eFechadoFeriado(eSomarDias(semana,i))).length:0;
+  const nFolga=cont.folga+(cont.fechado||0)-fechFeriado;
   if(!afastado){
-    const nFolga=cont.folga+(cont.fechado||0); // loja fechada (fim de ano) conta como folga da semana
     if(nFolga+cont.vazio<regra.folgasMin)
-      erros.push({msg:nFolga+(nFolga===1?' folga':' folgas')+' na semana — a regra pede no mínimo '+regra.folgasMin,dia:null});
+      erros.push({msg:nFolga+(nFolga===1?' folga':' folgas')+' na semana — a regra pede no mínimo '+regra.folgasMin+(fechFeriado?' (feriado com a loja fechada não conta como folga)':''),dia:null});
     const lim=Math.min(contrato,regra.semanal)*60;
     if(total>lim+10) avisos.push({msg:eFmtH(total)+' na semana — '+eFmtH(total-lim)+' de hora extra (limite de '+Math.min(contrato,regra.semanal)+' h)',dia:null});
   }
@@ -259,7 +264,7 @@ function eCalcPessoa(pessoa, cells, prev, regra, semana){
     }
   }
 
-  return { dias, erros, avisos, total, noturnos, cont, afastado, contrato };
+  return { dias, erros, avisos, total, noturnos, cont, nFolga, fechFeriado, afastado, contrato };
 }
 
 /* ─────────────── Análise da escala inteira ─────────────── */
@@ -366,7 +371,7 @@ function eRenderGrade(el, o){
       h+='<td class="'+cls+(o.editavel?' eg-click':'')+'" data-p="'+eEsc(p.id)+'" data-d="'+i+'">'+txt+'</td>';
     }
     const lim=Math.min(r.contrato,a.regra.semanal);
-    h+='<td class="eg-tot'+(temErro?' eg-err':'')+'"><b>'+eFmtH(r.total)+'</b><small>de '+lim+'h · '+(r.cont.folga+(r.cont.fechado||0))+' folga'+((r.cont.folga+(r.cont.fechado||0))===1?'':'s')+(r.cont.fechado?' (🎄 '+r.cont.fechado+')':'')+'</small></td></tr>';
+    h+='<td class="eg-tot'+(temErro?' eg-err':'')+'"><b>'+eFmtH(r.total)+'</b><small>de '+lim+'h · '+r.nFolga+' folga'+(r.nFolga===1?'':'s')+(r.cont.fechado-r.fechFeriado>0?' (🎄 '+(r.cont.fechado-r.fechFeriado)+')':'')+(r.fechFeriado?' + feriado':'')+'</small></td></tr>';
   });
   h+='</tbody><tfoot><tr><td class="eg-pes">Trabalhando</td>';
   a.cobertura.forEach(c=>{ h+='<td><b>'+c.total+'</b></td>'; });
@@ -479,9 +484,10 @@ function eGerarSemana(o){
     const cells=atual[p.id]||[];
     const afast=[0,1,2,3,4,5,6].filter(d=>cells[d]&&(cells[d].t==='ferias'||cells[d].t==='atestado'));
     const parte=eParteDaPessoa(p, o.turnos, null);
-    const fech=[0,1,2,3,4,5,6].filter(d=>!afast.includes(d)&&eFechadoPara(eSomarDias(o.semana,d),parte)); // fim de ano: loja fechada = uma das folgas da semana
+    const fech=[0,1,2,3,4,5,6].filter(d=>!afast.includes(d)&&eFechadoPara(eSomarDias(o.semana,d),parte)); // fim de ano: loja fechada
+    const fechFolga=fech.filter(d=>!eFechadoFeriado(eSomarDias(o.semana,d))); // feriado fechado não conta como folga da semana
     const livres=[0,1,2,3,4,5,6].filter(d=>!afast.includes(d)&&!fech.includes(d));
-    const nF=Math.min(livres.length, Math.max(0,F-afast.length-fech.length)); // loja fechada conta como folga da semana (25/11/2026)
+    const nF=Math.min(livres.length, Math.max(0,F-afast.length-fechFolga.length)); // loja fechada conta como folga da semana, menos no feriado (15/12/2026)
     const p0=ant[0]&&ant[0].grade?ant[0].grade[p.id]:null, p1=ant[1]&&ant[1].grade?ant[1].grade[p.id]:null;
     let corrida=0; if(p0){ for(let d=6;d>=0&&eTrab(p0[d]);d--) corrida++; }
     const dom0=p0?eTrab(p0[6]):false, dom1=p1?eTrab(p1[6]):false;
