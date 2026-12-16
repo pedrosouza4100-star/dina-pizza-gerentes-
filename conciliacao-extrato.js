@@ -201,6 +201,33 @@
   function corInvest(p) { return p <= 5 ? 'verde' : p <= 8 ? 'amarelo' : p <= 11 ? 'vermelho' : 'acima'; }
   // 09/12 (Robson): relatório "Sua negociação detalhada Cielo" (Minha Conta Cielo › negociação de recebíveis = antecipações), .csv
   // Cada antecipação ("Identificação na Cielo") entra no Sicredi como UM Pix da CIELO S.A com exatamente o valor líquido (conferido em out e nov/2026)
+  // 15/12 (Robson): "Recebíveis Detalhado - Lançamentos" da Cielo (.csv): as linhas "Valor cedido em negociação" dizem, por data de pagamento,
+  // quanto do crédito já foi antecipado (e em qual negociação). Um arquivo só por mês, no lugar de um relatório por antecipação.
+  function lerRecebiveis(texto, nomeArquivo) {
+    const L = String(texto || '').split(/\r?\n/), hi = L.findIndex(function (l) { return /^Data de pagamento;/.test(l) && /Tipo de lan/.test(l); });
+    if (hi < 0) return { ok: false, arquivo: nomeArquivo || '', erro: 'este .csv não é o relatório de recebíveis da Cielo.' };
+    const H = L[hi].split(';'), col = function (re) { return H.findIndex(function (h) { return re.test(h); }); };
+    const iPg = col(/^Data de pagamento$/), iTipo = col(/^Tipo de lan/), iLiq = col(/^Valor l.quido$/), iDn = col(/^Data da negocia/), iId = col(/^Identifica..o da negocia..o$/);
+    const iso = function (s) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || '').trim()); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+    const num = function (s) { return Number(String(s || '').trim().replace(/\./g, '').replace(',', '.')) || 0; };
+    const N = {}; let de = '', ate = '', total = 0;
+    for (let i = hi + 1; i < L.length; i++) { const x = L[i].split(';'); if (x.length < 10) continue; const pg = iso(x[iPg]); if (!pg) continue;
+      if (!de || pg < de) de = pg; if (!ate || pg > ate) ate = pg;
+      if (!/cedido em negocia/i.test(x[iTipo] || '')) continue;
+      const v = Math.abs(num(x[iLiq])), id = String(x[iId] || '').trim() || '?', n = N[id] || (N[id] = { id: id, dataNeg: iso(x[iDn]), porData: {}, cedido: 0 });
+      n.porData[pg] = n2((n.porData[pg] || 0) + v); n.cedido = n2(n.cedido + v); total = n2(total + v); }
+    return { ok: true, tipo: 'receb', arquivo: nomeArquivo || '', de: de, ate: ate, cedidos: Object.keys(N).map(function (k) { return N[k]; }), total: total };
+  }
+  // crédito antecipado por negociação: relatório de negociação (com o dia em que entrou) + recebíveis (cedido por data de pagamento); mesma negociação e data = vale o maior
+  function negsCredito(arquivos) {
+    const L = antecipacoes(arquivos).lista.map(function (n) { return { id: n.id, dia: n.dia || '', porData: Object.assign({}, n.porData || {}), taxa: n.taxa, taxaPct: n.taxaPct }; }), por = {};
+    L.forEach(function (n) { por[n.id] = n; });
+    arquivos.forEach(function (a) { if (!(a.ok && a.tipo === 'receb')) return; a.cedidos.forEach(function (c) {
+      const n = por[c.id] || (por[c.id] = (L.push({ id: c.id, dia: '', dataNeg: c.dataNeg, porData: {}, soRecebiveis: true }), L[L.length - 1]));
+      if (!n.dataNeg) n.dataNeg = c.dataNeg;
+      Object.keys(c.porData).forEach(function (d) { n.porData[d] = n2(Math.max(n.porData[d] || 0, c.porData[d])); }); }); });
+    return L;
+  }
   function lerNegociacao(texto, nomeArquivo) {
     const L = String(texto || '').split(/\r?\n/), hi = L.findIndex(function (l) { return /Identifica..o na Cielo/.test(l) && /l.quido da antecipa/i.test(l); });
     if (hi < 0) return { ok: false, arquivo: nomeArquivo || '', erro: 'este .csv não é o relatório de negociação de recebíveis da Cielo.' };
@@ -240,7 +267,7 @@
     if (!agenda) return agenda;
     const perfis = (cfgIf && cfgIf.perfis) || {}, contas = (cfgIf && cfgIf.contas) || {}, de = agenda.de, ate = agenda.ate;
     const vistos = {}, rels = arquivos.filter(function (a) { if (!(a.ok && a.tipo === 'ifood' && a.perfil && a.competencia)) return false; const k = a.perfil + '|' + a.competencia; if (vistos[k]) return false; vistos[k] = 1; return true; });
-    const negs = antecipacoes(arquivos).lista;
+    const negs = negsCredito(arquivos);
     if (!rels.length && !negs.length) return agenda;
     const perfisLoja = {}; Object.keys(perfis).forEach(function (p) { const lj = perfis[p].loja; (perfisLoja[lj] = perfisLoja[lj] || []).push(p); });
     const tem = {}; rels.forEach(function (a) { tem[a.perfil + '|' + a.competencia] = a; });
@@ -262,12 +289,12 @@
       if (!trocados[k] && !cobre(x.loja, x.dia)) return;
       usados[k] = 1; linhas.push({ id: 'rel|' + k, previsto: x.dia, banco: x.banco, loja: x.loja, regra: 'ifood_relatorio', conf: x.banco === 'Santander Araucária' ? 'ifood_arauc' : 'ifood', nome: 'iFood (relatório do iFood)', taxa: null, relatorio: true, bruto: null, liquido: x.valor, diasVenda: [] }); });
     // crédito da Cielo já antecipado sai do dia em que venceria (até o crédito previsto naquele dia)
-    const antDia = {}; negs.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { (antDia[d] = antDia[d] || []).push({ id: n.id, valor: n.porData[d], dia: n.dia }); }); });
+    const antDia = {}; negs.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { (antDia[d] = antDia[d] || []).push({ id: n.id, valor: n.porData[d], dia: n.dia || n.dataNeg || '' }); }); });
     // com só algumas lojas escolhidas não dá para separar a antecipação por loja (a Cielo antecipa o total): fica de fora
     if (filtro) Object.keys(antDia).forEach(function (d) { delete antDia[d]; });
     Object.keys(antDia).forEach(function (d) { if (d < de || d > ate) return; const cred = linhas.filter(function (l) { return l.previsto === d && REG_CRED.indexOf(l.regra) >= 0 && l.conf === 'sicredi'; }).reduce(function (s, l) { return s + l.liquido; }, 0);
       const ant = antDia[d].reduce(function (s, x) { return s + x.valor; }, 0), tira = n2(Math.min(ant, cred)); if (!(tira > 0)) return; tirados[d] = 1;
-      linhas.push({ id: 'ant|' + d, previsto: d, banco: 'Sicredi', loja: 'Todas', regra: 'antecipado', conf: 'sicredi', nome: 'Crédito da Cielo já antecipado (' + antDia[d].map(function (x) { return 'nº ' + x.id + (x.dia ? ', entrou em ' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) : ''); }).join('; ') + ')', antecipado: true, taxa: null, bruto: null, liquido: -tira, diasVenda: [], semCobrir: n2(ant - tira) }); });
+      linhas.push({ id: 'ant|' + d, previsto: d, banco: 'Sicredi', loja: 'Todas', regra: 'antecipado', conf: 'sicredi', nome: 'Crédito da Cielo já antecipado (' + antDia[d].map(function (x) { return 'nº ' + x.id + (x.dia ? ', antecipado em ' + x.dia.slice(8) + '/' + x.dia.slice(5, 7) : ''); }).join('; ') + ')', antecipado: true, taxa: null, bruto: null, liquido: -tira, diasVenda: [], semCobrir: n2(ant - tira) }); });
     linhas.sort(function (a, b) { return a.previsto < b.previsto ? -1 : a.previsto > b.previsto ? 1 : (a.banco + a.loja + a.nome).localeCompare(b.banco + b.loja + b.nome); });
     const dias = {}; linhas.forEach(function (l) { const x = dias[l.previsto] || (dias[l.previsto] = { dia: l.previsto, bruto: 0, liquido: 0, bancos: {} }); x.bruto = n2(x.bruto + (l.bruto || 0)); x.liquido = n2(x.liquido + l.liquido);
       const b = x.bancos[l.banco] || (x.bancos[l.banco] = { bruto: 0, liquido: 0 }); b.bruto = n2(b.bruto + (l.bruto || 0)); b.liquido = n2(b.liquido + l.liquido); });
@@ -433,6 +460,7 @@
     return arquivos.map(function (a) {
       if (!a.ok) return { arquivo: a.arquivo, ok: false, erro: a.erro };
       if (a.tipo === 'ads') return { arquivo: a.arquivo, ok: true, tipo: 'ads', de: a.de, ate: a.ate, investido: a.investido, roas: a.roas };
+      if (a.tipo === 'receb') return { arquivo: a.arquivo, ok: true, tipo: 'receb', de: a.de, ate: a.ate, n: a.cedidos.length, total: a.total };
       if (a.tipo === 'neg') return { arquivo: a.arquivo, ok: true, tipo: 'neg', de: a.de, ate: a.ate, n: a.negs.length, liquido: a.negs.reduce(function (x, n) { return n2(x + n.liquido); }, 0) };
       if (a.tipo === 'ifood') return { arquivo: a.arquivo, ok: true, tipo: 'ifood', perfil: a.perfil, loja: a.loja, conta: a.contaNome, competencia: a.competencia,
         repasses: Object.keys(a.repasses).length, aviso: a.aviso };
@@ -494,9 +522,10 @@
     // no dia em que venceria (até o crédito previsto naquele dia), e o dinheiro da antecipação sai do "caiu" no dia em que entrou.
     // Com só algumas lojas escolhidas não dá para separar (a Cielo antecipa o total): fica como estava.
     const antC = (agenda.lojas && agenda.lojas.length) ? { lista: [], porDia: {} } : antecipacoes(arquivos), antVence = {}, credDia = {};
-    antC.lista.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { antVence[d] = n2((antVence[d] || 0) + n.porData[d]); }); });
+    const listaCred = (agenda.lojas && agenda.lojas.length) ? [] : negsCredito(arquivos);
+    listaCred.forEach(function (n) { Object.keys(n.porData || {}).forEach(function (d) { antVence[d] = n2((antVence[d] || 0) + n.porData[d]); }); });
     (agenda.linhas || []).forEach(function (l) { if (l.conf === 'sicredi' && REG_CRED.indexOf(l.regra) >= 0) credDia[l.previsto] = n2((credDia[l.previsto] || 0) + l.liquido); });
-    if (antC.lista.length) {
+    if (listaCred.length) {
       const g = grupo('sicredi'); g.antEsp = 0; g.antCaiu = 0;
       Object.keys(antVence).forEach(function (d) { if (d < de || d > ate) return; const tira = n2(Math.min(antVence[d], credDia[d] || 0)); if (!(tira > 0)) return;
         const x = g.dias[d] || (g.dias[d] = { dia: d, esperado: 0, caiu: 0, qtdCaiu: 0 }); x.esperado = n2(x.esperado - tira); x.antEsp = tira; g.antEsp = n2(g.antEsp + tira); });
@@ -572,6 +601,6 @@
   }
 
   const CNCX = { lerOfx: lerOfx, classificar: classificar, resumoArquivos: resumoArquivos, conferir: conferir, periodo: periodo, numero: numero,
-    agendaReal: agendaReal, lerNegociacao: lerNegociacao, antecipacoes: antecipacoes, diaSicredi: diaSicredi, lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
+    agendaReal: agendaReal, lerRecebiveis: lerRecebiveis, negsCredito: negsCredito, lerNegociacao: lerNegociacao, antecipacoes: antecipacoes, diaSicredi: diaSicredi, lerXlsx: lerXlsx, lerIfood: lerIfood, quartaDe: quartaDe, lerAds: lerAds, painelIfood: painelIfood, corInvest: corInvest };
   if (typeof module !== 'undefined' && module.exports) module.exports = CNCX; else raiz.CNCX = CNCX;
 })(typeof window !== 'undefined' ? window : this);
