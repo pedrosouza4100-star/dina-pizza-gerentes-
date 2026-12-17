@@ -854,7 +854,7 @@ input.alp-travado{opacity:.85;border-color:var(--d-blue,#3aa0ff)!important}
         <div class="atencao-campo">⚠️ Informe o <b>faturamento LÍQUIDO do Alpha</b> (já tirados os descontos e as cortesias). É esse número que o placar confere com o sistema.</div>
         <div class="card-meta" id="metaFatDisplay"></div>
         <div class="card-meta muted" id="periodoDisplay"></div>
-        <div class="input-wrap"><span class="prefix">R$</span><input class="val" id="fat" type="text" inputmode="decimal" placeholder="0,00" oninput="formatarMoedaInput(this)" onblur="validarFaturamento()"></div>
+        <div class="input-wrap"><span class="prefix">R$</span><input class="val" id="fat" type="text" inputmode="decimal" placeholder="0,00" oninput="formatarMoedaInput(this,event)" onblur="validarFaturamento()"></div>
         <div id="alpBox" class="alp-box" style="display:none">
           <button type="button" class="alp-btn" id="alpBtn" onclick="alpBuscar()">🔌 Buscar no Alpha</button>
           <div id="alpInfo" class="alp-info"></div>
@@ -1706,7 +1706,8 @@ async function verificarSessaoServidor(u){
   if(!(await authDisponivel())) return;
   try{
     await migrarSenhasLocais();
-    const r=await authPost({action:'authVerificar',unidade:u,hash:localStorage.getItem('dina_senha_'+u)||'',aparelho:aparelhoId(),info:aparelhoInfo()});
+    const r=await authPost({action:'authVerificar',unidade:u,hash:localStorage.getItem('dina_senha_'+u)||'',aparelho:aparelhoId(),info:aparelhoInfo(),sessao:1});
+    if(r.situacao==='ok'&&r.sessao&&r.sessao.situacao==='saiu'){ sesSaiu(r.sessao); return; }
     if(r.situacao==='ok') aplicarAparelho(r.aparelho);
     if(r.situacao==='ok'&&r.papel&&localStorage.getItem('dina_papel_'+u)!==r.papel){ localStorage.setItem('dina_papel_'+u,r.papel); mlMostrar(u); const b=document.getElementById('unitBadge'); if(b) b.textContent=u+(r.papel==='assistente'?' · Assistente':''); }
     if(r.situacao==='pausada'){ // gerente/assistente pausado pelo Admin (servidor 2026-11-13-b): volta para a tela de senha com o aviso
@@ -1722,6 +1723,37 @@ async function verificarSessaoServidor(u){
     }
   }catch(e){}
 }
+// ── UM APARELHO POR SENHA (17/12/2026): entrou com a mesma senha em outro aparelho = este sai ──
+function sesPerguntar(x){
+  return new Promise(res=>{
+    let ov=document.getElementById('sesOverlay');
+    if(!ov){ ov=document.createElement('div'); ov.id='sesOverlay'; ov.style.cssText='position:fixed;inset:0;z-index:1160;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:18px'; document.body.appendChild(ov); }
+    ov.innerHTML='<div style="background:var(--d-card,#121722);border:2px solid #FFD000;border-radius:14px;padding:18px;max-width:380px;color:var(--text,#fff);font-size:0.95rem;line-height:1.45">'
+      +'<div style="font-size:1.1rem;font-weight:800;margin-bottom:8px">📱 O placar está aberto em outro aparelho</div>'
+      +'<div>Sua senha está sendo usada em outro aparelho'+(x&&x.info?' ('+String(x.info).replace(/</g,'&lt;')+')':'')+(x&&x.hora?', última vez às <b>'+x.hora+'</b>':'')+'.</div>'
+      +'<div style="margin-top:8px">Se entrar aqui, <b>o outro aparelho sai</b>. O que foi digitado lá e <b>ainda não foi salvo</b> (números do fechamento) <b>fica só lá</b>.</div>'
+      +'<button type="button" id="sesSim" style="width:100%;margin-top:14px;padding:13px;border-radius:10px;border:0;background:#e63946;color:#fff;font-weight:800;font-size:1rem">Entrar aqui (o outro sai)</button>'
+      +'<button type="button" id="sesNao" style="width:100%;margin-top:8px;padding:12px;border-radius:10px;border:1px solid var(--d-line,#333);background:transparent;color:inherit;font-weight:700">Não, continuar no outro</button></div>';
+    ov.style.display='flex';
+    ov.querySelector('#sesSim').onclick=()=>{ ov.style.display='none'; res(true); };
+    ov.querySelector('#sesNao').onclick=()=>{ ov.style.display='none'; res(false); };
+  });
+}
+function sesSaiu(x){
+  const u=unidadeAtual; if(!u) return;
+  logProva('SESSAO_SAIU_OUTRO_APARELHO',(x&&x.hora)||'');
+  sair();
+  const el=document.getElementById('authAviso');
+  if(el) el.innerHTML='<div style="background:#2a1a00;border:1px solid #FFD000;border-radius:10px;padding:12px;color:#ffe9a8;font-weight:700">📱 O placar de '+String(u).replace(/</g,'&lt;')+' foi aberto em outro aparelho com a sua senha, por isso saiu daqui. Para usar aqui, entre de novo com a senha.</div>';
+}
+let _sesTimer=null;
+async function sesConferir(){
+  if(!unidadeAtual||MODO_TESTE||document.visibilityState==='hidden') return;
+  const u=unidadeAtual, h=localStorage.getItem('dina_senha_'+u); if(!h) return;
+  try{ const r=await authPost({action:'authSessao',unidade:u,hash:h,aparelho:aparelhoId()}); if(r.sessao&&r.sessao.situacao==='saiu'&&unidadeAtual===u) sesSaiu(r.sessao); }catch(e){}
+}
+function sesIniciar(){ try{ clearInterval(_sesTimer); }catch(e){} if(MODO_TESTE) return; _sesTimer=setInterval(sesConferir,60000); }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(sesConferir,800); });
 function pausaAvisar(r){
   const m=(r&&r.pausa&&r.pausa.mensagem)||'Acesso pausado. Fale com o GDI.';
   const el=document.getElementById('authAviso'); if(el) el.innerHTML='<div style="background:#2a1a00;border:1px solid #FFD000;border-radius:10px;padding:12px;color:#ffe9a8;font-weight:700">⏸️ '+m.replace(/</g,'&lt;')+'</div>';
@@ -1738,6 +1770,7 @@ function entrarComo(u){
   localStorage.setItem('dina_login_v','2');
   document.getElementById('authAviso').textContent='';
   iniciarApp(u);
+  if(window._sesAssumiu){ window._sesAssumiu=false; logProva('SESSAO_ASSUMIU','entrou aqui e o outro aparelho saiu'); }
 }
 
 async function entrar(){
@@ -1750,7 +1783,12 @@ async function entrar(){
   if(await authDisponivel()){
     err.textContent='Conferindo...';
     try{
-      const r=await authPost({action:'authVerificar',unidade:u,hash:h,aparelho:aparelhoId(),info:aparelhoInfo()});
+      let r=await authPost({action:'authVerificar',unidade:u,hash:h,aparelho:aparelhoId(),info:aparelhoInfo(),sessao:1,entrando:1});
+      if(r.situacao==='ok'&&r.sessao&&r.sessao.situacao==='outro'){ // 17/12/2026: um aparelho por senha
+        if(!(await sesPerguntar(r.sessao))){ err.textContent='Ok, o placar continua no outro aparelho.'; return; }
+        r=await authPost({action:'authVerificar',unidade:u,hash:h,aparelho:aparelhoId(),info:aparelhoInfo(),sessao:1,entrando:1,assumir:1});
+        window._sesAssumiu=(r.sessao&&r.sessao.situacao==='ok');
+      }
       if(r.situacao!=='ok' && await ehSenhaAdmin(h,u)){ err.textContent=''; document.getElementById('loginSenha').value=''; try{ sessionStorage.setItem('dina_teste_admin',h); }catch(e){} entrarTeste(u); return; }
       if(r.situacao==='ok'){ err.textContent=''; localStorage.setItem('dina_senha_'+u,h); localStorage.setItem('dina_papel_'+u,r.papel||'gerente'); entrarComo(u); aplicarAparelho(r.aparelho); return; }
       if(r.situacao==='sem'){
@@ -1801,7 +1839,7 @@ async function cadastrar(){
 function sair(){
   try{ clearInterval(_regPendTimer); }catch(e){}
   ['aparOverlay','geoOverlay','chkBloqPlacar','chkAvisoOverlay','chkBloqueioOverlay','chkHorarioAviso','regPendOverlay','visOverlay'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display='none'; });
-  try{ clearTimeout(_aparTimer); clearInterval(_geoTimer); clearTimeout(_chkSitTimer); }catch(e){}
+  try{ clearTimeout(_aparTimer); clearInterval(_geoTimer); clearTimeout(_chkSitTimer); clearInterval(_sesTimer); }catch(e){}
   localStorage.removeItem('dina_unidade_logada');
   unidadeAtual=null;fotoBase64=null;fotoMotoBase64=null;fotoTempoAppBase64=null;fotoTempoIfoodBase64=null;
   document.getElementById('loginWrap').style.display='flex';
@@ -1924,6 +1962,7 @@ async function missaoLi(){
 // Botão "📊 Minha loja" (Painel da Diretoria, 13/11/2026): só para o GERENTE (não o assistente) e fora do modo teste
 function mlMostrar(u){ const b=document.getElementById('btnMinhaLoja'); if(!b) return; if(MODO_TESTE){ b.href='minha-loja.html?teste=1&gdi=1&loja='+encodeURIComponent(u); b.onclick=()=>{ window.open(b.href,'_blank'); return false; }; b.style.display=''; return; } /* 18/11: no teste abre só para ver, em aba nova */ b.onclick=null; b.href='minha-loja.html'; b.style.display=((localStorage.getItem('dina_papel_'+u)||'gerente')==='gerente')?'':'none'; }
 function iniciarApp(u){
+  sesIniciar(); // 17/12/2026: confere a cada 1 min se a senha não foi aberta em outro aparelho
   setTimeout(()=>{ try{ fimConferir(); }catch(e){} },300); // fim de ano: loja fechada
   mlMostrar(u);
   missaoCarregar(u);
@@ -4109,8 +4148,14 @@ function setStatus(cId,tId,cls,lbl){
   const t=document.getElementById(tId);t.className='tag '+cls;t.textContent=lbl;
 }
 function val(id){return parseFloat(document.getElementById(id).value)||0;}
-function formatarMoedaInput(el){
+function formatarMoedaInput(el, ev){
   let v = el.value;
+  // 17/12/2026: no teclado do celular só tem o ponto: o ponto digitado vira a vírgula dos centavos (os pontos de milhar a tela põe sozinha)
+  ev = ev || window.event;
+  if(ev && ev.data && /^[.,]$/.test(ev.data)){
+    const pos = (el.selectionStart||v.length)-1;
+    if(pos>=0 && /[.,]/.test(v.charAt(pos))){ v = v.slice(0,pos).replace(/,/g,'') + ',' + v.slice(pos+1).replace(/[.,]/g,''); }
+  }
   let partes = v.split(',');
   let inteiro = partes[0].replace(/\D/g,'');
   inteiro = inteiro.replace(/^0+(?=\d)/,'');
@@ -5855,7 +5900,9 @@ const TV_TELAS=[
   ['apar','📱 Celular aguardando autorização'],
   ['aparNao','⛔ Celular recusado'],
   ['pausa','⏸️ Acesso pausado'],
-  ['feriado','🎉 Dia de feriado (3 perguntas)']
+  ['feriado','🎉 Dia de feriado (3 perguntas)'],
+  ['sesOutro','📱 Senha aberta em outro aparelho (pergunta ao entrar)'],
+  ['sesSaiu','📱 Saiu porque entraram em outro aparelho']
 ];
 const TV_OVS=['chkAvisoOverlay','chkHorarioAviso','chkBloqPlacar','geoOverlay','aparOverlay','ferOverlay','tvPausa'];
 function tvJanela(){ try{ return chkJanelaTxt(); }catch(e){ return '17h00 às 19h20'; } }
@@ -5887,6 +5934,8 @@ function tvVer(k){
     p.innerHTML='<div style="max-width:340px;width:100%;text-align:center;color:#F2F4F8"><div style="font-size:20px;font-weight:800;margin-bottom:6px">'+u+'</div><div style="font-size:13px;color:#A3ACBB;margin-bottom:12px">Digite a senha da loja</div><div style="background:#171D2A;border:1px solid #242B38;border-radius:10px;padding:14px;color:#666;margin-bottom:12px;text-align:left">••••••</div><div style="background:#2a1a00;border:1px solid #FFD000;border-radius:10px;padding:12px;color:#ffe9a8;font-weight:700">⏸️ Acesso pausado até '+new Date(Date.now()+7*864e5).toLocaleDateString('pt-BR').slice(0,5)+'. Fale com o GDI.</div><div style="font-size:12px;color:#A3ACBB;margin-top:10px">(É o que o gerente ou o assistente pausado vê ao digitar a senha. Quem já estava dentro volta para esta tela.)</div></div>';
     p.style.display='flex'; }
   else if(k==='feriado') ferAbrir('Feriado (exemplo do teste)');
+  else if(k==='sesOutro') sesPerguntar({hora:agora,info:'Samsung Galaxy A15'});
+  else if(k==='sesSaiu'){ tvVer('pausa'); const p=document.getElementById('tvPausa'); const b=p&&p.querySelector('div[style*="FFD000"]'); if(b) b.innerHTML='📱 O placar de '+u+' foi aberto em outro aparelho com a sua senha, por isso saiu daqui. Para usar aqui, entre de novo com a senha.'; const n=p&&p.querySelectorAll('div[style*="font-size:12px"]'); if(n&&n.length) n[n.length-1].textContent='(É o que aparece no aparelho antigo quando o gerente entra com a mesma senha em outro aparelho.)'; }
   let f=document.getElementById('tvVoltar');
   if(!f){ f=document.createElement('button'); f.id='tvVoltar'; f.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:2147483200;background:#7a3cff;color:#fff;border:0;border-radius:24px;padding:12px 20px;font:800 14px Inter,system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.6);cursor:pointer'; f.onclick=()=>{ tvFechar(); tvMenu(); }; document.body.appendChild(f); }
   f.textContent='✖ Fechar e voltar ao teste'; f.style.display='block';
