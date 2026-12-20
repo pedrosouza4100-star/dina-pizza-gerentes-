@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
+<script src="dina-acesso.js?v=1"></script>
 <title>Call Center — Dina Pizza</title>
 <meta name="theme-color" content="#07090E">
 <link rel="stylesheet" href="dina-tema.css?v=2">
@@ -97,6 +98,10 @@ function carregarDados(){
   const t=setTimeout(()=>{ delete window[cb]; if(s.parentNode) s.parentNode.removeChild(s); if(dadosAtual) renderDados(dadosAtual); },15000);
   window[cb]=(json)=>{
     clearTimeout(t); delete window[cb]; if(s.parentNode) s.parentNode.removeChild(s);
+    if(json && json.semSenha){ // portão de segurança (19/12/2026): entra com a senha do call center na página do pós-venda e volta
+      document.getElementById('updateInfo').innerHTML='🔒 <a href="posvenda.html" style="color:inherit;font-weight:700">Toque aqui para entrar com a senha do call center</a>';
+      return;
+    }
     if(json && json.dados){
       dadosAtual=json; renderDados(json);
       document.getElementById('updateInfo').innerHTML='Atualizado às <b>'+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'</b>';
