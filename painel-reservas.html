@@ -670,8 +670,8 @@ header .esp{flex:1}
 
     <div class="secao">Acesso ao painel</div>
     <div class="g2">
-      <div><label>Senha do gerente</label><input class="campo" id="ljSenhaG" autocomplete="off"></div>
-      <div><label>Senha do assistente</label><input class="campo" id="ljSenhaA" autocomplete="off"></div>
+      <div><label>Senha do gerente</label><input class="campo" id="ljSenhaG" autocomplete="off" onfocus="this.select()" placeholder="mínimo 6 caracteres"></div>
+      <div><label>Senha do assistente</label><input class="campo" id="ljSenhaA" autocomplete="off" onfocus="this.select()" placeholder="mínimo 6 caracteres"></div>
     </div>
 
     <div class="msgErro" id="ljErro"></div>
@@ -879,13 +879,15 @@ async function iniciar(){
 async function entrar(loja,senha,silencioso){
   $('lgErro').textContent='';sessao={loja_login:loja,senha};
   try{
-    const d=await api('login');Object.assign(sessao,{papel:d.papel,lojas:d.lojas});
+    const d=await api('login');if(d.sessao)senha=d.sessao; /* v29: guarda a chave da sessão, nunca a senha */
+    Object.assign(sessao,{senha,papel:d.papel,lojas:d.lojas});
     store.set('res_sessao',JSON.stringify({loja_login:loja,senha}));store.set('res_loja',loja);
-    if(!silencioso){if($('lgLembrar').checked&&loja!=='ADMIN')lembrado.set(JSON.stringify({loja_login:loja,senha}));else lembrado.del()}
+    if(silencioso){if(d.sessao&&lembrado.get()&&loja!=='ADMIN')lembrado.set(JSON.stringify({loja_login:loja,senha}))}
+    else{if($('lgLembrar').checked&&loja!=='ADMIN')lembrado.set(JSON.stringify({loja_login:loja,senha}));else lembrado.del()}
     abrirPainel();
   }catch(e){sessao=null;if(!silencioso)$('lgErro').textContent=e.message;throw e}
 }
-function sair(){store.del('res_sessao');lembrado.del();sessao=null;location.reload()}
+function sair(){const fim=sessao&&API_URL?Promise.race([api('sair').catch(()=>{}),new Promise(r=>setTimeout(r,2500))]):Promise.resolve();store.del('res_sessao');lembrado.del();$('lgSenha').value='';fim.then(()=>{sessao=null;location.reload()})}
 /* Lembrar neste computador: só para gerente/assistente (nunca a senha do Administrador). Fica no aparelho até clicar em Sair. */
 const lembrado={get(){try{return localStorage.getItem('res_lembrar')}catch(e){return null}},set(v){try{localStorage.setItem('res_lembrar',v)}catch(e){}},del(){try{localStorage.removeItem('res_lembrar')}catch(e){}}};
 /* Link do painel de cada loja: painel-reservas.html?loja=<id> já abre com a loja escolhida. */
